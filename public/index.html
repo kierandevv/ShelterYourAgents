@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelter Your Agents</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="vault" aria-label="Cutaway view of the vault. The Agents panel lists the same information as text."></canvas>
+
+<header id="top">
+  <div class="left">
+    <section class="card brand">
+      <canvas id="face" width="112" height="112" aria-hidden="true"></canvas>
+      <div><h1>Shelter Your Agents</h1><p id="summary">Opening the vault door…</p></div>
+    </section>
+    <button id="now" class="card" hidden><b id="now-label"></b><span id="now-text"></span></button>
+  </div>
+  <dl id="stats" class="card">
+    <div><dt>Working</dt><dd id="s-work">0</dd></div>
+    <div><dt>Actions, 5 min</dt><dd id="s-act">0</dd></div>
+    <div><dt>Processor</dt><dd id="s-cpu">0%</dd></div>
+    <div><dt>Memory</dt><dd id="s-mem">0 GB</dd></div>
+    <div id="s-limit-box" hidden><dt>Codex week used</dt><dd id="s-limit">0%</dd></div>
+  </dl>
+  <nav aria-label="Panels">
+    <button data-panel="agents" aria-pressed="false">Agents</button>
+    <button data-panel="log" aria-pressed="false">Log</button>
+    <button data-panel="rooms" aria-pressed="false">Rooms</button>
+  </nav>
+</header>
+
+<aside id="panel" class="card" hidden aria-live="off">
+  <div class="bar"><button id="back" hidden>Back</button><h2 id="panel-title"></h2><button id="close">Close</button></div>
+  <div id="panel-body"></div>
+</aside>
+
+<footer id="bottom">
+  <div class="group" role="group" aria-label="Zoom"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-fit">Fit</button><button id="zoom-in" aria-label="Zoom in">+</button></div>
+  <div class="group" role="group" aria-label="Show agents active in the last">
+    <button data-hours="1">1 hour</button><button data-hours="24">24 hours</button><button data-hours="72">3 days</button><button data-hours="168">7 days</button>
+  </div>
+  <p id="notice" class="card" hidden></p>
+</footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
