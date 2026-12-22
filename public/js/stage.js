@@ -65,7 +65,7 @@ export class Scene {
     const next = () => { const s = jobs.shift(); if (!s) { this.ready = true; return; } this.light(s); setTimeout(next, 0); }; setTimeout(next, 0);   // rooms light up one after another
   }
   furnish(r, { b, parts }, dep, tall) {
-    const g = new THREE.Group(), set = { r, g, b, dep, tall, parts: [], mats: [], glows: [], lit: 1 }; g.matrixAutoUpdate = false; this.scene.add(g);
+    const g = new THREE.Group(), set = { r, g, b, dep, tall, parts: [], mats: [], glows: [], lit: 1, door: parts.door }; g.matrixAutoUpdate = false; this.scene.add(g);
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; g.add(m); return m; };
     const main = lit(); set.mats.push(main); add(b.geometry(), main);
     if (b.live.pos.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.live.pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.live.uv, 2)); set.screens = add(q, new THREE.MeshBasicMaterial({ map: liveTex, fog: false, side: THREE.DoubleSide })); }
@@ -147,7 +147,7 @@ export class Scene {
   animate(s, t, n, place) {
     const r = s.r, on = n ? 1 : 0.5, c = this.cam; s.g.visible = r.x < c.x + this.vw / c.z && r.x + r.w > c.x && r.y < c.y + this.vh / c.z && r.y + H > c.y; if (!s.g.visible) { s.lit = on; return; } place(s.g, r.x, -r.y - H, r.x + r.w / 2, -r.y - H + EYE); s.lit += (on - s.lit) * 0.06; for (const m of s.mats) m.uniforms.uLit.value = s.lit;
     if (s.screens) s.screens.material.color.setScalar(0.35 + s.lit * 0.75); if (s.beams) s.beams.material.opacity = s.lit; for (const g of s.glows) g.material.opacity = 0.55 * s.lit * s.lit;
-    for (const p of s.parts) { const m = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, scale: 1 }; p.move(m, t, n); const o = (this.tmp ||= new THREE.Object3D()); o.position.set(p.x + m.x, p.y + m.y, -p.d); o.rotation.set(m.rx, m.ry, m.rz); o.scale.setScalar(m.scale); o.updateMatrix(); p.mesh.matrix.copy(o.matrix); p.mesh.matrixWorldNeedsUpdate = true; p.m.uniforms.uLocal.value.copy(o.matrix); }
+    if (s.door) s.door.open = this.crew.door; for (const p of s.parts) { const m = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, scale: 1 }; p.move(m, t, n); const o = (this.tmp ||= new THREE.Object3D()); o.position.set(p.x + m.x, p.y + m.y, -p.d + (m.z || 0)); o.rotation.set(m.rx, m.ry, m.rz); o.scale.setScalar(m.scale); o.updateMatrix(); p.mesh.matrix.copy(o.matrix); p.mesh.matrixWorldNeedsUpdate = true; p.m.uniforms.uLocal.value.copy(o.matrix); }
     if (s.core) s.core.uniforms.k.value = (n ? 1.15 + Math.sin(t * 5) * 0.2 : 0.6 + Math.sin(t * 1.5) * 0.08);
     if (s.scan) s.scan.position.y = s.scanAt.y + (0.5 + 0.5 * Math.sin(t * (n ? 2 : 0.6))) * s.scanAt.h;
     if (s.papers) for (const m of s.papers) { const i = m.userData.i; m.visible = i < 2 + Math.min(6, n * 3); m.position.set(40 + ((t * 15 + i * 57) % 400), 104 + Math.sin(t * 1.4 + i * 1.9) * 9, -(60 + ((i * 37) % 90))); m.rotation.set(Math.sin(t + i) * 0.3, Math.sin(t * 0.8 + i * 2) * 0.7, Math.sin(t * 0.6 + i) * 0.25); }
@@ -201,7 +201,7 @@ export class Scene {
       if (lie && !p.path.length) { const s = this.spot(p, 18); c.fillStyle = '#e8f3ff'; for (let i = 0; i < 2; i++) { const f = (this.t * 0.35 + i * 0.5 + p.look.seed) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.9; c.font = font((6 + f * 5) * s.k); c.fillText('z', s.x + (-10 + f * 12) * s.k, s.y - f * 11 * s.k); } c.globalAlpha = 1; }
       if (p.gone || (a.status === 'idle' && !hot)) continue;
       c.font = font(13); const name = cut(a.title, 170), nw = c.measureText(name).width; c.font = font(13, 400);
-      const job = cut(a.status === 'idle' ? 'Taking a break' : a.act?.detail || 'Thinking', 186), w = Math.max(nw + 20, c.measureText(job).width) + 16, h = 39, s = this.spot(p, lie ? 28 : a.parent ? 66 : p.pose.startsWith('sit') ? 72 : 82), sx = s.x, sy = s.y;
+      const job = cut(a.status === 'idle' ? 'Taking a break' : a.act?.detail || 'Thinking', 186), w = Math.max(nw + 20, c.measureText(job).width) + 16, h = 39, s = this.spot(p, lie ? 28 : a.parent ? 66 : p.pose.startsWith('sit') ? 71 : 86), sx = s.x, sy = s.y;
       if (sx < -10 || sx > this.vw + 10 || sy < -40 || sy > this.vh + 80) continue;
       out.push({ id: p.id, a, name, job, w, h, sx, sy, x: Math.max(4, Math.min(this.vw - w - 4 - this.pad.r, sx - w / 2)), y: sy - h - 5, hot });
     }

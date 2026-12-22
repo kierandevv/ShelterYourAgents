@@ -111,7 +111,7 @@ setInterval(refresh, 5000);
 
 // ---- badge portrait, one-colour like an old terminal ----
 {
-  const c = $('face').getContext('2d'); c.save(); c.translate(50, 214); c.scale(3.1, 3.1); drawDweller(c, { provider: 'claude', look: { ...look('overseer'), skin: '#f6cfa8', hair: '#5b3420', style: 3, glasses: false, brow: 0, seed: 1 }, pose: 'wave', t: 0.4 }); c.restore();
+  const c = $('face').getContext('2d'); c.save(); c.translate(42, 247); c.scale(2.9, 2.9); drawDweller(c, { provider: 'claude', look: { ...look('overseer'), skin: '#f6cfa8', hair: '#5b3420', style: 'quiff', woman: false, beard: false, glasses: false, hat: null, gear: null, seed: 1 }, pose: 'wave', t: 0.4 }); c.restore();
   const im = c.getImageData(0, 0, 112, 112), d = im.data; for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255; d[i] = 20 + v * 95; d[i + 1] = 45 + v * 210; d[i + 2] = 32 + v * 130; } c.putImageData(im, 0, 0);
 }
 

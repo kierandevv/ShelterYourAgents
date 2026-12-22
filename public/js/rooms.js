@@ -4,9 +4,13 @@ const L = 0, R = SHAFT.x + SHAFT.w;
 // A place to stand: x along the room, z into it, d = facing, up = height off the floor.
 const st = (x, z, pose, d = 1, up = 0) => ({ x, z, pose, d, up });
 
+// The vault door stands across the left corner of the entrance, turned by `turn`.
+// `inside` is the tunnel behind it, `front` the floor just in front of it.
+export const DOOR = { turn: Math.atan2(150, 165), x: 53, d: 48, y: 63, r: 47, roll: 104, inside: { x: 190 + 38, z: 66, up: 12 }, front: { x: 190 + 88, z: 26 } };
+
 export const ROOMS = [
-  { id: 'gate', name: 'Vault entrance', about: 'New sessions arrive here and closed ones leave.', floor: 0, x: 190, w: 370, spots: [st(250, 40, 'stand'), st(290, 60, 'stand', -1), st(326, 40, 'stand')] },
-  { id: 'office', name: "Overseer's office", about: 'Agents come here when they need you: a question, a plan or a permission.', floor: 0, x: R, w: 260, spots: [st(70, 40, 'wave'), st(44, 72, 'wave'), st(212, 44, 'wave', -1), st(108, 30, 'wave'), st(236, 84, 'wave', -1)] },
+  { id: 'gate', name: 'Vault entrance', about: 'New sessions come in through the vault door and closed ones leave by it.', floor: 0, x: 190, w: 370, spots: [st(216, 46, 'type'), st(300, 60, 'stand', -1), st(336, 40, 'stand', -1)] },
+  { id: 'office', name: "Overseer's office", about: 'Agents come here when they need you: a question, a plan or a permission.', floor: 0, x: R, w: 260, spots: [st(66, 40, 'wave'), st(212, 44, 'wave', -1), st(116, 30, 'wave'), st(34, 72, 'wave'), st(236, 84, 'wave', -1)] },
   { id: 'think', name: 'Think tank', about: 'Working something out before the next step.', floor: 1, x: L, w: 560, spots: [st(164, 70, 'think'), st(344, 60, 'think', -1), st(82, 104, 'type', -1), st(408, 76, 'think'), st(474, 100, 'type'), st(128, 40, 'stand'), st(310, 36, 'read', -1)] },
   { id: 'edit', name: 'Code workshop', about: 'Writing and changing files.', floor: 1, x: R, w: 480, spots: [st(72, 76, 'sittype'), st(180, 76, 'sittype'), st(288, 76, 'sittype'), st(384, 92, 'work'), st(126, 42, 'read'), st(446, 60, 'work', -1)] },
   { id: 'plan', name: 'Mission control', about: 'Planning, using connected tools and handing work to helpers.', floor: 2, x: L, w: 560, spots: [st(146, 60, 'read'), st(414, 60, 'stand', -1), st(76, 100, 'type', -1), st(484, 100, 'type'), st(200, 48, 'think'), st(364, 44, 'read', -1), st(280, 38, 'stand')] },

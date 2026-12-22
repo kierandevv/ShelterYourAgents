@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { Builder } from './build.js';
 import { LIVE } from './atlas.js';
-import { H, DEEP, SHAFT } from './rooms.js';
+import { H, DEEP, SHAFT, DOOR } from './rooms.js';
 import { rng, TAU } from './paint.js';
 
 // ---------- room shell ----------
@@ -19,7 +19,7 @@ function shell(b, r, o) {
   b.quad([0, H - 30, 0], [26, H, 0], [26, H, -D], [0, H - 30, -D], C, 0); b.quad([w - 26, H, 0], [w, H - 30, 0], [w, H - 30, -D], [w - 26, H, -D], C, 0);
   for (const d of [30, 92, 154]) { b.box(13, H - 18, d, 34, 4, 9, trim, { rz: 0.857 }); b.box(w - 13, H - 18, d, 34, 4, 9, trim, { rz: -0.857 }); }
   // side walls, each with a door near the front
-  for (const s of [0, 1]) {
+  for (const s of o.noLeft ? [1] : [0, 1]) {
     const x = s ? w : 0, f = (a, y0, c, y1, C_) => { const P = [[x, y0, -a], [x, y0, -c], [x, y1, -c], [x, y1, -a]]; s ? b.quad(P[1], P[0], P[3], P[2], C_, 0) : b.quad(...P, C_, 0); }, q = s ? -1 : 1;
     f(0, 0, 8, 46, Lo); f(0, 46, 8, H - 30, W); f(56, 0, D, 46, Lo); f(56, 46, D, H - 30, W); f(8, 96, 56, H - 30, W);
     b.quad(...(s ? [[x + 2, 0, -56], [x + 2, 0, -8], [x + 2, 96, -8], [x + 2, 96, -56]] : [[x - 2, 0, -8], [x - 2, 0, -56], [x - 2, 96, -56], [x - 2, 96, -8]]), [0.004, 0.005, 0.007], 0);
@@ -64,12 +64,45 @@ const part = (list, x, y, d, make, move, shade) => { const b = new Builder(); ma
 
 const BUILD = {
   gate(b, r, P) {
-    shell(b, r, { wall: '#6f8b99', low: '#3f5866', trim: '#8b9ba3', floor: '#8f9aa0', alcoves: [[36, 196, 122, '#27343c']], pillars: [220, 350], pipe: '#b2653f' });
-    strip(b, 118, 90, '#cfeaff', 1.1); strip(b, 280, 96, '#cfeaff', 1.1);
-    part(P, 116, 64, DEEP + 8, (g) => { const t = []; for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU, q = Math.floor(i / 2) % 2 ? 55 : 47; t.push([Math.cos(a) * q, Math.sin(a) * q]); } g.prism(t, 0, 14, '#a9b8bf', { bevel: 1.6 }); g.cyl(0, 0, -1, 38, 6, '#6d7d85', { rx: Math.PI / 2, seg: 32 }); g.ring(0, 0, -5, 33, 2.6, '#e0ac38'); g.cyl(0, 0, -5, 25, 5, '#8b9aa2', { rx: Math.PI / 2, seg: 32 }); g.at(0, 0, -11, 0, () => g.pic(0, 0, 0, 40, 40, 'gear', { em: 0.25 })); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; g.ball(Math.cos(a) * 42, Math.sin(a) * 42, -2, 3, '#e0ac38'); } }, (m, t) => { m.rz = Math.sin(t * 0.25) * 0.5; });
-    b.box(116, 0, 108, 130, 5, 60, '#59666c'); b.slab(54, 178, 80, 136, 5.4, '#c8ced0', 'grate'); for (const x of [56, 96, 136, 176]) b.cyl(x, 5, 80, 1.4, 27, '#d9a62e', { seg: 8 }); b.pipe([[54, 32, 80], [178, 32, 80]], 1.7, '#d9a62e', { joints: false }); b.pipe([[54, 19, 80], [178, 19, 80]], 1.2, '#d9a62e', { joints: false });
-    consol(b, 258, 128, 52, '#5d7884'); crt(b, 258, 42, 140, 'cyan', { w: 26, h: 20, c: '#6d8893' }); rack(b, 314, 160, 100, 1); crate(b, 30, 0, 120, 24); crate(b, 30, 24, 124, 17, '#8f6636', 0.5); drum(b, 206, 150, 11, 40, '#b8502d'); vent(b, 285, 112, DEEP - 2);
-    b.pipe([[8, 128, 170], [204, 128, 170], [204, 60, 178]], 4.4, '#b2653f'); b.lamp(116, 66, 150, '#ffc860', 0.5, { glow: 54 });
+    shell(b, r, { wall: '#6f8b99', low: '#3f5866', trim: '#8b9ba3', floor: '#8f9aa0', alcoves: [[232, 346, 112, '#2f4350']], pillars: [], pipe: '#b2653f', noLeft: true });
+    strip(b, 150, 66, '#dff0ff', 0.95, 60); strip(b, 288, 104, '#cfeaff', 1.15);
+    const steel = '#93a2aa', dark = '#56656d', gold = '#e0ac38', R = DOOR.r, L = Math.hypot(165, 150), s0 = DOOR.x / Math.cos(DOOR.turn), cy = DOOR.y;
+    const cog = (n, a, c, dx = 0, dy = 0) => { const q = []; for (let i = 0; i < n; i++) for (const [f, k] of [[-0.32, a], [-0.2, c], [0.2, c], [0.32, a]]) { const g = ((i + f) / n) * TAU; q.push([dx + Math.cos(g) * k, dy + Math.sin(g) * k]); } return q; };
+    const disc = (g, d, rad, h, col, o) => g.cyl(0, 0, d, rad, h, col, { rx: Math.PI / 2, seg: 40, ...o });
+    // bulkhead across the corner, with a cog-shaped hole and a short tunnel behind
+    b.at(0, 0, 0, DOOR.turn, () => {
+      b.prism([[0, 0], [L, 0], [L, H], [0, H]], 0, 12, '#48606d', { holes: [cog(12, R + 2, R + 11, s0, cy).reverse()], bevel: 0 });
+      b.quad([s0 - 60, 0, -30], [s0 + 60, 0, -30], [s0 + 60, 130, -30], [s0 - 60, 130, -30], [0.05, 0.09, 0.13], 0.25); for (const y of [30, 62, 94]) b.box(s0, y, 28, 116, 3, 3, '#3a4a54'); b.box(s0, 104, 24, 60, 4, 5, '#dff4ff', { em: 1.5 });
+      b.prism(cog(48, R + 19, R + 19, s0, cy), -5, 1, '#4d5b63', { holes: [cog(12, R + 2.5, R + 11.5, s0, cy).reverse()], bevel: 1.2 });
+      for (let i = 0; i < 16; i++) { const a = ((i + 0.5) / 16) * TAU; b.ball(s0 + Math.cos(a) * (R + 15.5), cy + Math.sin(a) * (R + 15.5), -6, 1.8, '#d5dde0'); }
+      b.box(L / 2 + 34, 0, -10, L - 72, 4, 15, dark); for (let x = s0 + 46; x < L - 6; x += 30) b.pic(x + 15, 2, -18, 30, 4, 'hazard');   // rail it rolls along
+      b.box(s0 + 118, 128, -5, 116, 7, 10, dark); b.box(s0 + 118, 138, -3, 116, 3, 6, steel);
+      for (const x of [s0 - 30, s0 + 32]) b.box(x, 133, -4, 16, 6, 8, dark);
+    });
+    b.box(174, 0, 168, 20, H, 46, steel, { bevel: 2 }); b.box(174, 0, 166, 26, 10, 52, dark, { bevel: 2 });
+    b.box(DOOR.x + 24, 0, DOOR.d - 23, 50, 5, 24, dark, { ry: DOOR.turn }); b.box(DOOR.x + 17, 5, DOOR.d - 16, 46, 5, 12, steel, { ry: DOOR.turn });   // steps
+    P.door = { open: 0 };
+    part(P, DOOR.x, cy, DOOR.d, (g) => {
+      g.prism(cog(12, R, R + 9), -9, 9, '#8d9aa0', { bevel: 1.8 }); disc(g, -10, R - 5, 5, '#5d6b72'); g.ring(0, 0, -12, R - 5, 2.4, '#c3cdd1', { seg: 44 }); g.ring(0, 0, -13, R - 13, 3, gold, { seg: 44 });
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; g.box(Math.cos(a) * 26, Math.sin(a) * 26 - 3.5, -14, 17, 7, 5, '#93a2aa', { rz: a }); g.ball(Math.cos(a + 0.52) * (R - 9), Math.sin(a + 0.52) * (R - 9), -13, 2.4, '#dfe6e8'); }
+      disc(g, -15, 21, 6, '#7f8d94'); g.ring(0, 0, -21, 20, 1.9, gold, { seg: 36 }); g.pic(0, 0, -21.6, 26, 26, 'plate', { em: 0.2, tint: '#d5dde0' });
+    }, (m, t) => {   // pull clear of the frame, then roll aside
+      const o = P.door.open, e = (v) => v * v * (3 - 2 * v), pull = 17 * e(Math.min(1, o / 0.3)), go = DOOR.roll * e(Math.max(0, (o - 0.3) / 0.7)), c = Math.cos(DOOR.turn), s = Math.sin(DOOR.turn);
+      m.x = c * go + s * pull; m.z = -s * go + c * pull; m.ry = DOOR.turn; m.rz = -go / R;
+    });
+    for (const k of [-30, 32]) part(P, (s0 + k) * Math.cos(DOOR.turn) + 3, 131, (s0 + k) * Math.sin(DOOR.turn) - 3, (g) => { g.ball(0, 0, 0, 5, '#ff9d2e', { em: 1.1 }); }, (m, t) => { const o = P.door.open; m.scale = o > 0.02 && o < 0.98 ? 1.1 + Math.sin(t * 14) * 0.35 : 0.9; });
+    // changing lockers: one suit for each kind of agent
+    b.box(289, 0, DEEP + 22, 112, 100, 40, '#46606e', { bevel: 1.6 });
+    [['#cf5f2c', '#f6d98a'], ['#dcdccf', '#3fa777'], ['#1f5fc0', '#f3d67c']].forEach(([suit, trim], i) => {
+      const x = 253 + i * 36, d = DEEP - 3; b.box(x, 5, d + 2, 31, 90, 5, '#141d23', { bevel: 0 }); for (const k of [-1, 1]) b.box(x + k * 16, 3, d - 6, 2.6, 94, 18, '#7f97a4'); b.box(x, 95, d - 6, 35, 3, 18, '#7f97a4'); b.box(x, 2, d - 6, 35, 3, 18, '#7f97a4'); b.box(x, 82, d - 5, 28, 1.6, 1.6, '#cfd8da', { bevel: 0.4 });
+      b.box(x, 48, d - 6, 15, 30, 7, suit, { bevel: 2.4 }); for (const k of [-1, 1]) { b.box(x + k * 9.6, 46, d - 6, 5.4, 30, 6, suit, { bevel: 2, rz: k * 0.13 }); b.box(x + k * 4, 24, d - 6, 7, 25, 6, suit, { bevel: 2 }); b.box(x + k * 5, 5, d - 7, 7, 11, 9, '#4a2a26', { bevel: 1.6 }); }
+      b.box(x, 49, d - 10, 3.4, 28, 1.4, trim, { bevel: 0.4 }); b.box(x, 47, d - 7, 16, 4, 7.4, trim, { bevel: 0.8 }); b.box(x, 76, d - 6, 11, 3, 7, trim, { bevel: 1 }); b.box(x, 88, d - 3, 9, 4, 1, suit, { em: 0.5 });
+    });
+    b.box(289, 114, DEEP - 3, 64, 31, 4, '#8b9ba3', { bevel: 1.4 }); b.pic(289, 129.5, DEEP - 5.6, 59, 27, 'welcome', { em: 0.3 });
+    b.box(289, 13, 146, 78, 4, 15, '#9a6b3e', { bevel: 1.2 }); for (const x of [258, 320]) b.box(x, 0, 146, 5, 13, 12, dark);
+    // door controls
+    consol(b, 214, 122, 38, '#5d7884'); crt(b, 210, 42, 132, 'cyan', { w: 22, h: 17, c: '#6d8893' }); b.box(231, 40, 112, 8, 4, 10, dark); b.cyl(231, 43, 112, 1.3, 13, '#cfd8da', { rz: -0.35, seg: 8 }); b.ball(234, 57, 112, 3.2, '#d8402a');
+    drum(b, 204, 172, 10, 38, '#b8502d'); b.pipe([[190, 128, 180], [218, 128, 180], [218, 40, 184]], 4.2, '#b2653f'); b.lamp(100, 60, 14, '#ffe2b0', 0.3); b.lamp(289, 70, 150, '#fff0d0', 0.6);
   },
   office(b, r, P) {
     shell(b, r, { wall: '#b98a55', low: '#6b4024', trim: '#7d4f2c', floor: '#a9713f', floorTex: 'planks', alcoves: [[86, 178, 112, '#5b3d24']], pillars: [], door: '#d99a36', pipe: '#7d4f2c' });
