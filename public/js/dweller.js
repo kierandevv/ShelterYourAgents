@@ -29,7 +29,7 @@ export function badge(c, provider, x, y, r, col) {
 function limb(c, a, b, d, col, w) {
   const go = () => { c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(b[0], b[1], d[0], d[1]); };
   c.lineCap = 'round'; c.lineJoin = 'round';
-  go(); c.strokeStyle = INK; c.lineWidth = w + 3; c.stroke();
+  go(); c.strokeStyle = INK; c.lineWidth = w + 2.2; c.stroke();
   go(); c.strokeStyle = col; c.lineWidth = w; c.stroke();
 }
 function boot(c, x, y, tilt = 0) {
@@ -53,14 +53,13 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
     c.restore(); return;
   }
   if (helper) c.scale(0.8, 0.8);
-  c.fillStyle = 'rgba(0,0,0,.34)'; c.beginPath(); c.ellipse(1, 0.5, 15, 3.2, 0, 0, TAU); c.fill();
 
   const sit = pose === 'sit' || pose === 'sittype';
   const typing = pose === 'type' || pose === 'sittype';
   const walk = pose === 'walk';
   const breathe = Math.sin(T * 2.1) * 0.5;
   const bob = walk ? -Math.abs(Math.sin(T * 8)) * 1.8 : breathe * 0.5;
-  const hip = (sit ? -17 : -20) + bob, sh = hip - 19 - breathe * 0.4;
+  const hip = (sit ? -17 : -26) + bob, sh = hip - 20 - breathe * 0.4;
 
   // legs
   if (sit) {
@@ -69,7 +68,7 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
   } else {
     const s = walk ? T * 8 : 0;
     const leg = (ph, x, col) => {
-      const f = walk ? Math.cos(s + ph) * 9 : x, up = walk ? Math.max(0, Math.sin(s + ph)) * 6 : 0;
+      const f = walk ? Math.cos(s + ph) * 11 : x, up = walk ? Math.max(0, Math.sin(s + ph)) * 6 : 0;
       limb(c, [x * 0.5, hip], [(x + f) / 2 + 2.5, hip / 2 - up * 0.3], [f, -4 - up], col, 6.6); boot(c, f, -up, walk ? -Math.sin(s + ph) * 0.35 : 0);
     };
     leg(0, -4.2, dark); leg(Math.PI, 4.2, suit);
@@ -94,13 +93,13 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
   c.fillStyle = suit; c.fill(body); c.save(); c.clip(body);
   c.fillStyle = 'rgba(0,0,0,.17)'; c.fillRect(-10, sh - 4, 5.5, 30); line(c, 3, sh - 2, 3.4, hip + 2, P.trim, 2.8);
   c.fillStyle = '#5b3f29'; c.fillRect(-10, hip - 2.4, 20, 3.2); c.fillStyle = '#f0c95a'; c.fillRect(1.6, hip - 2.8, 4, 4); c.restore();
-  c.strokeStyle = INK; c.lineWidth = 1.7; c.stroke(body);
+  c.strokeStyle = INK; c.lineWidth = 1.4; c.stroke(body);
   badge(c, provider, -2.4, sh + 8, 2.7, P.trim);
 
   // head
   line(c, 1, sh, 1.4, sh - 3, INK, 7.5); line(c, 1, sh, 1.4, sh - 3, shade(L.skin, -0.15), 4.6);
   const nod = pose === 'think' ? 0.1 : typing ? 0.06 : pose === 'read' ? 0.14 : 0;
-  head(c, L, 1.5, sh - 14, T, false, nod + Math.sin(T * 1.1) * 0.025, pose, helper);
+  head(c, L, 1.4, sh - 12.4, T, false, nod + Math.sin(T * 1.1) * 0.025, pose, helper);
 
   if (pose === 'read') {
     c.save(); c.translate(17, sh + 3); c.rotate(-0.2 + Math.sin(T * 1.3) * 0.03); rr(c, -5, -8, 11, 14, 1); c.fillStyle = '#f4ecd2'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.4; c.stroke();
@@ -117,9 +116,9 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
 const FACE = new Path2D('M-10.5 -3C-11 -16 11.5 -16 11.6 -2C12 7 7 12.4 1.6 12.4C-5 12.4 -10.4 7 -10.5 -3Z');
 
 function head(c, L, x, y, T, asleep, rot = 0, pose, helmet) {
-  c.save(); c.translate(x, y); c.rotate(rot);
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(0.84, 0.84);
   const hair = L.hair, s = L.style;
-  c.strokeStyle = INK; c.lineWidth = 1.8;
+  c.strokeStyle = INK; c.lineWidth = 1.55;
   const back = (fn) => { c.beginPath(); fn(); c.fillStyle = shade(hair, -0.2); c.fill(); c.stroke(); };
   if (s === 1) back(() => c.roundRect(-13, -9, 18, 25, 8));             // long
   if (s === 4) back(() => { c.arc(-11, -6, 6.4, 0, TAU); });            // bun

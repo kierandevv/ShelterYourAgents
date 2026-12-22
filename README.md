@@ -51,7 +51,13 @@ It only reads those folders, never writes to them, and sends nothing anywhere. T
 
 - `server/sources/`: one reader per agent. To add another agent, write a class with `discover(since)`, `poll(now)` and `items`, and list it in `server/vault.js`.
 - `server/classify.js`: decides which room an action belongs to.
-- `public/js/`: the vault, drawn in code on a canvas. `rooms.js` holds the rooms and `dweller.js` the characters.
+- `public/js/`: the vault. Rooms are 3D models built in code, and the characters are flat 2D sprites that walk around inside them.
+  - `rooms.js`: where rooms are, what they mean and where people can stand.
+  - `interiors.js`, `outside.js`: the 3D models. `build.js` has the building blocks, `atlas.js` the textures and live screens.
+  - `bake.js`: works out each room's lighting once, when the page loads.
+  - `crew.js`: who goes to which room and how they walk there. `dweller.js` draws them.
+  - `stage.js`: camera, drawing, labels and clicks.
+- `public/vendor/three/`: [three.js](https://threejs.org) 0.187.0 (MIT licence), included so there is nothing to install.
 
 `npm test` runs the tests.
 
