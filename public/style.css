@@ -47,6 +47,8 @@ nav{display:flex;gap:8px;flex:none}
 .log time{color:var(--dim);font-size:14px;margin-right:8px;font-variant-numeric:tabular-nums}.log .who{color:var(--c);font-weight:700;margin-right:6px}
 .log .user{color:#fff}.log .say{color:#cfe9d9}.log .tool{color:var(--g)}.log .error{color:#ff9c85}.log .done{color:var(--warn)}
 .empty{color:var(--dim)}
+.qr{display:block;width:min(100%,300px);margin:14px auto;border-radius:6px}
+.wide{width:100%;margin-top:12px}
 @media(max-width:1180px){#stats{gap:14px;padding:6px 12px}#stats div:nth-child(3),#stats div:nth-child(4){display:none}}
 @media(max-width:860px){#stats{display:none}}
 @media(max-width:560px){#top{flex-wrap:wrap;gap:8px}.left{width:100%}.brand canvas{width:40px;height:40px}nav{width:100%}nav button{flex:1}#panel{top:auto;height:62%;}#bottom{flex-wrap:wrap}.group button{padding:4px 10px}}

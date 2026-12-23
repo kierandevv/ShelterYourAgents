@@ -12,6 +12,12 @@ npm start
 
 Then open http://localhost:4111. To see a full vault with made-up agents, open http://localhost:4111/?demo.
 
+## See it on your phone
+
+Press **Phone** in the vault on your computer, turn on phone access and scan the code. The phone must be on the same Wi-Fi. Windows may ask whether Node.js can use your network; allow it for private networks.
+
+Phone access is off until you turn it on, and off again when you turn it off or close the vault. Each time it gets a new code, and nobody gets in without it. A phone can only look. The connection is not encrypted, so use it on Wi-Fi you trust.
+
 ## Who lives here
 
 | Suit | Agent | Where the activity comes from |
@@ -40,16 +46,18 @@ Click a dweller for its model, project, plan and recent activity. Click a room t
 
 ## Privacy
 
-It only reads those folders, never writes to them, and sends nothing anywhere. The page is served to this computer only. Common kinds of passwords and keys are masked, but prompts and commands are shown as they are, so check before sharing a screenshot.
+It only reads those folders, never writes to them, and sends nothing anywhere. The page is served to this computer only, unless you turn on phone access. Common kinds of passwords and keys are masked, but prompts and commands are shown as they are, so check before sharing a screenshot.
 
 ## Settings
 
 - `PORT`: another port instead of 4111
+- `PHONE_HOST`: this computer's Wi-Fi address, if a VPN makes the phone link use the wrong one
 - `VAULT_DAYS`: how many days back to look for sessions (default 7)
 
 ## How it fits together
 
 - `server/sources/`: one reader per agent. To add another agent, write a class with `discover(since)`, `poll(now)` and `items`, and list it in `server/vault.js`.
+- `server/phone.js`: the optional link for a phone, with its secret code.
 - `server/classify.js`: decides which room an action belongs to.
 - `public/js/`: the vault. Rooms are 3D models built in code, and the characters are flat 2D sprites that walk around inside them.
   - `rooms.js`: where rooms are, what they mean and where people can stand.

@@ -2,6 +2,7 @@ import { Scene } from './stage.js';
 import { ROOMS } from './rooms.js';
 import { PROVIDERS, badge, look, drawDweller } from './dweller.js';
 import { demo } from './demo.js';
+import { qr } from './qr.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -81,6 +82,16 @@ const VIEWS = {
     }
     return one ? one.name : 'Rooms';
   },
+  phone(b) {
+    const p = S.phone || {}, act = (label, on) => { const k = el('button', 'wide', S.phoneBusy ? 'One moment…' : label); k.disabled = !!S.phoneBusy; k.onclick = () => setPhone(on); return k; };
+    if (p.on) {
+      const m = qr(p.url), svg = `<svg class="qr" viewBox="-4 -4 41 41" role="img" aria-label="QR code that opens the vault on your phone" shape-rendering="crispEdges"><path fill="#fff" d="M-4-4h41v41h-41z"/><path d="${m.flatMap((r, y) => r.map((v, x) => (v ? `M${x} ${y}h1v1h-1z` : ''))).join('')}"/></svg>`;
+      const box = el('div'); box.innerHTML = svg; b.append(el('p', '', "Scan this with your phone's camera. The phone must be on the same Wi-Fi as this computer."), box.firstChild, act('Turn off phone access', false));
+      b.append(el('h3', '', "If the phone can't connect"), el('p', 'empty', 'Windows may ask whether Node.js can use your network. Allow it for private networks. Guest Wi-Fi often blocks devices from reaching each other.'), el('h3', '', 'Keep the code private'), el('p', 'empty', 'Anyone on your Wi-Fi who scans it can see your agents, folders and commands. They can only look. Turning phone access off cancels the code.'));
+    } else b.append(el('p', '', 'See your live vault on a phone that is on the same Wi-Fi as this computer. You get a code to scan, and nobody can get in without it.'), act('Turn on phone access', true));
+    if (S.phoneError) b.append(el('p', 'state waiting', S.phoneError));
+    return 'Phone';
+  },
   agent(b) {
     const a = find(S.agent); if (!a) { b.append(el('p', 'empty', 'This agent has left the vault.')); return 'Gone'; }
     b.append(el('p', `state ${a.status}`, a.status === 'waiting' ? `Needs you: ${a.act.detail}` : doing(a)));
@@ -93,6 +104,11 @@ const VIEWS = {
     return a.title;
   },
 };
+async function setPhone(on) {   // on: true or false changes it, undefined only looks
+  S.phoneError = ''; S.phoneBusy = on !== undefined; if (S.panel === 'phone') renderPanel();
+  try { const r = await fetch(on === undefined ? '/api/phone' : `/api/phone?on=${on ? 1 : 0}`, on === undefined ? {} : { method: 'POST' }), v = await r.json(); if (r.ok) S.phone = v; else S.phoneError = `That did not work: ${v.error}`; } catch { S.phoneError = 'Lost contact with the vault.'; }
+  S.phoneBusy = false; if (S.panel === 'phone') renderPanel();
+}
 function renderPanel(top) {
   const body = $('panel-body'), next = el('div'), title = VIEWS[S.panel](next), sig = title + next.innerHTML;
   $('panel').hidden = false; $('back').hidden = S.panel !== 'agent'; room(true); press();
@@ -104,6 +120,8 @@ function renderPanel(top) {
 // ---- controls ----
 document.querySelectorAll('[data-panel]').forEach((b) => (b.onclick = () => (S.panel === b.dataset.panel && !S.arg ? closePanel() : openPanel(b.dataset.panel))));
 document.querySelectorAll('[data-hours]').forEach((b) => (b.onclick = () => { S.hours = +b.dataset.hours; store.set('hours', S.hours); press(); refresh(); }));
+const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);   // false on a phone
+$('phone').hidden = !HOME; $('phone').addEventListener('click', () => S.panel === 'phone' && setPhone());
 $('close').onclick = closePanel; $('back').onclick = () => openPanel('agents');
 $('zoom-in').onclick = () => scene.zoom(1.3); $('zoom-out').onclick = () => scene.zoom(1 / 1.3); $('zoom-fit').onclick = () => scene.fit();
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); }); press();
@@ -121,5 +139,5 @@ else {
   const es = new EventSource('/api/stream');
   es.addEventListener('agents', (e) => { notice(''); setAgents(JSON.parse(e.data)); });
   es.addEventListener('feed', (e) => { S.feed = JSON.parse(e.data); }); es.addEventListener('log', (e) => addLog(JSON.parse(e.data))); es.addEventListener('stats', (e) => setStats(JSON.parse(e.data)));
-  es.onerror = () => notice('Lost contact with the vault. Start it again with npm start.');
+  es.onerror = () => notice(HOME ? 'Lost contact with the vault. Start it again with npm start.' : 'Lost contact with the vault. If it stays like this, scan the code on your computer again.');
 }
