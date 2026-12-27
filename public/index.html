@@ -28,12 +28,14 @@
     <button data-panel="agents" aria-pressed="false">Agents</button>
     <button data-panel="log" aria-pressed="false">Log</button>
     <button data-panel="rooms" aria-pressed="false">Rooms</button>
+    <button data-panel="alerts" aria-pressed="false">Alerts</button>
     <button id="phone" data-panel="phone" aria-pressed="false" hidden>Phone</button>
   </nav>
 </header>
 
 <aside id="panel" class="card" hidden aria-live="off">
   <div class="bar"><button id="back" hidden>Back</button><h2 id="panel-title"></h2><button id="close">Close</button></div>
+  <div id="find" hidden><input id="search" type="search" placeholder="Search agents" aria-label="Search agents by title, project, provider or current action" autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
   <div id="panel-body"></div>
 </aside>
 
