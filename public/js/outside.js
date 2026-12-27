@@ -192,7 +192,7 @@ export function buildOutside(scene) {
   const mask = new THREE.Shape(OUT.map(v2)), hole = (pts) => mask.holes.push(new THREE.Path(pts.map(v2)));
   for (const m of ROOMS) { const a = m.x + (m.left ? 1 : 3), c = m.x + m.w - (m.left ? 3 : 1), t = -m.y - 1, y = -m.y - H + 1, j = 29, k = 33; hole([[a, y], [c, y], [c, t - k], [c - j, t], [a + j, t], [a, t - k]]); }
   hole([[SHAFT.x + 11, -BOTTOM + 1], [SHAFT.x + SHAFT.w - 11, -BOTTOM + 1], [SHAFT.x + SHAFT.w - 11, -1], [SHAFT.x + 11, -1]]);
-  const black = new THREE.MeshBasicMaterial({ color: '#040505', fog: false }), front = new THREE.Mesh(new THREE.ShapeGeometry(mask), black); front.position.z = 1; scene.add(front);
+  const black = new THREE.MeshBasicMaterial({ name: 'cutaway', color: '#040505', fog: false }), front = new THREE.Mesh(new THREE.ShapeGeometry(mask), black); front.position.z = 1; scene.add(front);
   const s = new Builder(), ink = '#040505'; for (let f = 1; f < 5; f++) s.box(SHAFT.x + SHAFT.w / 2, -f * PITCH + 1, -2, SHAFT.w, PITCH - H - 1, 2, ink);
   { const m = ROOMS.find((q) => q.id === 'run'), x0 = m.x + m.w - 96, fl = -m.y - H; for (let i = 0; i <= 3; i++) s.cyl(x0 + i * 30, fl, -3, 1.5, 24, ink, { seg: 8 }); for (const y of [12, 23]) s.cyl(x0 - 2, fl + y, -3, 1.4, 94, ink, { rz: -flat, seg: 8 }); }
   scene.add(new THREE.Mesh(s.geometry(), black));

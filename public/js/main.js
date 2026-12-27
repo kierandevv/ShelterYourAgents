@@ -5,6 +5,7 @@ import { demo } from './demo.js';
 import { qr } from './qr.js';
 import { Alerts } from './alerts.js';
 import { grouped, matches } from './roster.js';
+import { recapView, demoRecap } from './recap.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -43,7 +44,7 @@ function hud() {
 function setStats(s) { $('s-act').textContent = s.actions; }
 
 // ---- panels ----
-function openPanel(name, arg) { S.panel = name; S.arg = arg; S.agent = null; scene.sel = null; S.sig = ''; renderPanel(true); }
+function openPanel(name, arg) { S.panel = name; S.arg = arg; S.agent = null; scene.sel = null; S.sig = ''; renderPanel(true); if (name === 'recap') getRecap(); }
 async function openAgent(id) {
   S.panel = 'agent'; S.agent = id; S.log = S.feed.filter((e) => e.agent === id); scene.sel = id; scene.focus(id); S.sig = ''; renderPanel(true);
   if (S.demo) return;
@@ -51,7 +52,7 @@ async function openAgent(id) {
 }
 function closePanel() { S.panel = S.agent = scene.sel = null; $('panel').hidden = true; $('search').value = ''; room(false); press(); }
 function press() { document.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.panel === S.panel)); document.querySelectorAll('[data-hours]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.hours === S.hours)); }
-function room(open) { const r = open && innerWidth > 1000 ? 392 : 0; if (scene.pad.r !== r) { scene.pad.r = r; if (scene.fitted) scene.fit(); } }
+function room(open) { scene.sheet(open); const r = open && innerWidth > 1000 ? 392 : 0; if (scene.pad.r !== r) { scene.pad.r = r; if (scene.fitted) scene.fit(); } }
 
 function row(a) {
   const b = el('button', `row ${a.provider} ${a.status}`); b.append(el('b', '', a.title), el('span', '', doing(a)));
@@ -92,6 +93,10 @@ const VIEWS = {
     b.append(el('p', 'empty', 'One short sound when an agent needs you, another when one finishes.'), el('h3', '', 'Keep this page open'), el('p', 'empty', 'Both stop when you close the vault page. It can stay in a background tab.'));
     return 'Alerts';
   },
+  recap(b) {
+    if (S.recapError) b.append(el('p', 'state waiting', S.recapError));
+    if (S.recap || !S.recapError) b.append(recapView(S.recap || null, { open: openAgent })); return 'Today';
+  },
   phone(b) {
     const p = S.phone || {}, act = (label, on) => { const k = el('button', 'wide', S.phoneBusy ? 'One moment…' : label); k.disabled = !!S.phoneBusy; k.onclick = () => setPhone(on); return k; };
     if (p.on) {
@@ -114,6 +119,14 @@ const VIEWS = {
     return a.title;
   },
 };
+let recapTimer;
+async function getRecap() {   // keeps itself fresh while the panel is open
+  clearTimeout(recapTimer);
+  if (S.demo) S.recap = demoRecap(S.all);
+  else try { const r = await fetch('/api/recap'); if (!r.ok) throw r.status; S.recap = await r.json(); S.recapError = ''; } catch (e) { S.recapError = e === 404 ? 'The vault is still running an older version. Close it and start it again to see this.' : 'Today could not be loaded. Trying again shortly.'; }
+  if (S.panel !== 'recap') return;
+  renderPanel(); clearTimeout(recapTimer); recapTimer = setTimeout(getRecap, S.recap?.reading ? 3000 : 15000);
+}
 async function setPhone(on) {   // on: true or false changes it, undefined only looks
   S.phoneError = ''; S.phoneBusy = on !== undefined; if (S.panel === 'phone') renderPanel();
   try { const r = await fetch(on === undefined ? '/api/phone' : `/api/phone?on=${on ? 1 : 0}`, on === undefined ? {} : { method: 'POST' }), v = await r.json(); if (r.ok) S.phone = v; else S.phoneError = `That did not work: ${v.error}`; } catch { S.phoneError = 'Lost contact with the vault.'; }
@@ -121,7 +134,7 @@ async function setPhone(on) {   // on: true or false changes it, undefined only 
 }
 function renderPanel(top) {
   const body = $('panel-body'), next = el('div'), title = VIEWS[S.panel](next), sig = title + next.innerHTML;
-  $('panel').hidden = false; $('back').hidden = S.panel !== 'agent'; $('find').hidden = S.panel !== 'agents' || !S.shown.length; room(true); press();
+  $('panel').hidden = false; $('panel').dataset.view = S.panel; $('back').hidden = S.panel !== 'agent'; $('find').hidden = S.panel !== 'agents' || !S.shown.length; room(true); press();
   if (sig === S.sig) return; S.sig = sig;
   const y = top ? 0 : body.scrollTop, had = body.contains(document.activeElement) ? document.activeElement : null, at = had ? [...body.querySelectorAll('button')].indexOf(had) : -1;
   $('panel-title').textContent = title; body.replaceChildren(...next.childNodes); body.scrollTop = y; if (at >= 0) { const all = [...body.querySelectorAll('button')]; (all.find((k) => had.dataset.id && k.dataset.id === had.dataset.id) || all[at])?.focus({ preventScroll: true }); }   // rows move between groups, so follow the agent

@@ -9,7 +9,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // What a place costs: least right above the head, more higher up, to the side or sticking out of the room.
 function price(it, { x, y, w, h }) {
-  const up = it.sy - TAIL - h - y, out = it.home ? Math.max(0, it.home.x - x, x + w - it.home.x - it.home.w) * 0.3 : 0;
+  const up = it.sy - TAIL - h - y, out = it.home ? Math.max(0, it.home.x - x, x + w - it.home.x - it.home.w) * 0.3 + (it.home.h ? Math.max(0, it.home.y - y, y + h - it.home.y - it.home.h) * 2.5 : 0) : 0;   // home.h is only given where the next room is right above
   return out + (up > -1 ? up * 0.8 + Math.abs(x + w / 2 - it.sx) * 0.35 : 24 + Math.abs(y - it.sy) * 0.4 + Math.max(0, x - it.sx, it.sx - x - w) * 0.35);
 }
 // Every place for a w by h bubble around a head that touches nothing `solid`.
