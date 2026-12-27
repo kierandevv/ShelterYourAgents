@@ -17,8 +17,8 @@ export function bake(b, w, h, dep, sky = [0.012, 0.016, 0.022]) {
     if (e1 > w * 0.4 && e2 > h * 0.4) continue;   // walls are handled by the edge of the grid
     const n = Math.min(60, Math.ceil(Math.max(e1, e2) / (VOX * 0.6))) || 1, nxn = b.nor[i], nyn = b.nor[i + 1], nzn = b.nor[i + 2];
     for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
-      const s = u / n, t = v / n, r = 1 - s - t, q = (k) => P[i + k] * r + P[i + 3 + k] * s + P[i + 6 + k] * t;
-      const x = Math.floor((q(0) - nxn * 2) / VOX), y = Math.floor((q(1) - nyn * 2) / VOX), z = Math.floor((-q(2) + nzn * 2) / VOX);
+      const s = u / n, t = v / n, r = 1 - s - t;
+      const x = Math.floor((P[i] * r + P[i + 3] * s + P[i + 6] * t - nxn * 2) / VOX), y = Math.floor((P[i + 1] * r + P[i + 4] * s + P[i + 7] * t - nyn * 2) / VOX), z = Math.floor((-(P[i + 2] * r + P[i + 5] * s + P[i + 8] * t) + nzn * 2) / VOX);
       if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
       const k = at(x, y, z); solid[k] = 1; if (cnt[k] < 60) { cnt[k]++; for (let j = 0; j < 3; j++) alb[k * 3 + j] += C[i + j]; }
     }
@@ -27,7 +27,7 @@ export function bake(b, w, h, dep, sky = [0.012, 0.016, 0.022]) {
 
   const clear = (x, y, z, X, Y, Z) => {   // is the straight line free?
     const dx = X - x, dy = Y - y, dz = Z - z, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz))); let block = 0;
-    for (let i = 1; i < n; i++) { const f = i / n, a = Math.floor(x + dx * f), b2 = Math.floor(y + dy * f), c = Math.floor(z + dz * f); if (a >= 0 && b2 >= 0 && c >= 0 && a < nx && b2 < ny && c < nz && solid[at(a, b2, c)] && ++block > 1) return 0; }
+    for (let i = 1; i < n; i++) { const f = i / n, a = Math.floor(x + dx * f), b2 = Math.floor(y + dy * f), c = Math.floor(z + dz * f); if (a >= 0 && b2 >= 0 && c >= 0 && a < nx && b2 < ny && c < nz && solid[a + nx * (b2 + ny * c)] && ++block > 1) return 0; }
     return block ? 0.5 : 1;
   };
   const direct = new Float32Array(N * 3), jit = [[-1.6, 0, -1], [1.6, 0, -1], [0, 0, 1.4]];
@@ -44,13 +44,13 @@ export function bake(b, w, h, dep, sky = [0.012, 0.016, 0.022]) {
   const out = new Float32Array(N * 3), wall = b.wallTint || [0.4, 0.4, 0.4];
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const k = at(x, y, z); if (solid[k]) continue; let r = 0, g = 0, bl = 0;
-    for (const [dx, dy, dz] of DIRS) {
-      let px = x + 0.5, py = y + 0.5, pz = z + 0.5, last = k;
+    for (let i = 0; i < DIRS.length; i++) {
+      const dx = DIRS[i][0], dy = DIRS[i][1], dz = DIRS[i][2]; let px = x + 0.5, py = y + 0.5, pz = z + 0.5, last = k;
       for (let s = 0; s < 44; s++) {
         px += dx; py += dy; pz += dz; const a = Math.floor(px), c = Math.floor(py), e = Math.floor(pz);
         if (e < 0) { r += sky[0] * 8; g += sky[1] * 8; bl += sky[2] * 8; break; }
         const out_ = a < 0 || c < 0 || a >= nx || c >= ny || e >= nz, q = out_ ? -1 : at(a, c, e);
-        if (out_ || solid[q]) { const A = out_ ? wall : [alb[q * 3], alb[q * 3 + 1], alb[q * 3 + 2]]; r += direct[last * 3] * A[0]; g += direct[last * 3 + 1] * A[1]; bl += direct[last * 3 + 2] * A[2]; break; }
+        if (out_ || solid[q]) { const A = out_ ? wall : alb, o = out_ ? 0 : q * 3; r += direct[last * 3] * A[o]; g += direct[last * 3 + 1] * A[o + 1]; bl += direct[last * 3 + 2] * A[o + 2]; break; }
         last = q;
       }
     }
