@@ -38,6 +38,9 @@ export function classifyCommand(cmd, label) {
   return { kind, detail: clip(said || 'Running a script') };
 }
 
+// Tools that run a command line
+export const SHELL = /^(Bash|PowerShell|run_command|shell|local_shell|exec_command)$/i;
+
 export function classifyTool(name, input = {}) {
   const n = String(name || '');
   const i = input && typeof input === 'object' ? input : {};
@@ -48,7 +51,7 @@ export function classifyTool(name, input = {}) {
     return { kind: 'wait', detail: clip(i.questions?.[0]?.question || i.question || 'Has a question for you') };
   if (n === 'ExitPlanMode') return { kind: 'wait', detail: 'Has a plan for you to approve' };
 
-  if (/^(Bash|PowerShell|run_command|shell|local_shell|exec_command)$/i.test(n)) {
+  if (SHELL.test(n)) {
     const c = i.command ?? i.cmd ?? i.CommandLine;
     return classifyCommand(Array.isArray(c) ? c.join(' ') : c, i.description || i.toolSummary);
   }

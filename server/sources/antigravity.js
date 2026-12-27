@@ -4,7 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { Agent } from '../agent.js';
-import { classifyTool, clip } from '../classify.js';
+import { Tally, GAP, midnight } from '../recap.js';
+import { classifyTool, clip, SHELL } from '../classify.js';
 import { decode, dig, text, num } from '../proto.js';
 
 const USER = 14, MODEL = 15, TOOL = 132;
@@ -119,6 +120,45 @@ export class AntigravitySource {
       if (r.type === USER || r.type === TOOL) it.final = false;
     }
     if (rows.length) it.settled = !openStep && !!it.final;
+  }
+
+  // Today's numbers for the recap. These files are small and old steps can
+  // still change, so today's steps are simply added up again.
+  today(it, clock) {
+    const day = midnight(clock()), m = mtime(it.db);
+    it.day ??= { tally: new Tally(), caught: false, failed: false, at: 0, roll(d) { this.tally.roll(d); } };
+    it.day.roll(day);
+    if (m === it.day.at && it.day.caught) return;
+    try { it.day.tally = this.count(it, day); Object.assign(it.day, { at: m, caught: true, failed: false }); } catch { it.day.failed = true; }
+  }
+
+  count(it, day) {
+    const T = new Tally(), rows = [], db = open(it.db);
+    T.day = day; T.where = it.agent.cwd;
+    try {
+      for (const r of db.prepare('SELECT step_type type, status, metadata m, step_payload p FROM steps ORDER BY idx DESC').iterate()) {
+        const t = time(r.m);
+        if (t && Math.max(t, time(r.m, 8)) < day - 2 * GAP) break;
+        if (t) rows.push({ ...r, t, end: Math.max(t, time(r.m, 8)) });
+      }
+    } finally { db.close(); }
+    for (const r of rows.reverse()) {
+      const settled = SETTLED.has(r.status);
+      if (r.type === USER) { T.begin(r.t); continue; }
+      T.beat(r.t);
+      if (r.type === TOOL) {
+        let input = {}; try { input = JSON.parse(text(dig(r.m, 4, 3))); } catch { /* still streaming */ }
+        const name = text(dig(r.m, 4, 2)), { kind } = classifyTool(name, input);
+        if (SHELL.test(name)) { T.command(r.t, kind === 'test'); if (kind === 'edit') T.unnamed(r.t); }
+        else if (kind === 'edit' && r.status === 3) T.file(r.end, input.TargetFile || input.file_path || input.path);
+        if (kind === 'wait' || r.status === WAITING) T.held = true;
+        if (settled) T.beat(r.end);
+      } else if (settled) {
+        T.beat(r.end);
+        if (r.type === MODEL && text(dig(r.p, 20, 1)) && !dig(r.p, 20, 7)) T.end(r.end, true);
+      }
+    }
+    return T;
   }
 
   plan(a, input) {

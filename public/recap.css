@@ -1,0 +1,10 @@
+.recap .row b,.recap .row span{white-space:normal;overflow-wrap:anywhere}
+.recap .row .recap-time{color:var(--g)}
+.recap .recap-part,.recap .row .recap-part{color:var(--warn)}
+.recap .facts{margin-top:0}
+.recap p.recap-part{margin-bottom:8px}
+.recap .recap-note{font-size:14px;margin-top:10px}
+.recap-projects li{padding:8px 0;border-top:1px solid #1c4a31}.recap-projects li:first-child{border:0;padding-top:0}
+.recap-projects li>p:first-child{display:flex;justify-content:space-between;gap:12px}.recap-projects b{overflow-wrap:anywhere}.recap-projects span{color:var(--g);flex:none}
+.recap-projects .meter{margin:5px 0}
+.recap-projects .empty{font-size:15px}

@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Agent } from '../agent.js';
 import { Tail } from '../tail.js';
-import { classifyTool, clip } from '../classify.js';
+import { DayLog, GAP } from '../recap.js';
+import { classifyTool, clip, SHELL } from '../classify.js';
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch { return []; } };
@@ -27,7 +28,7 @@ export class ClaudeSource {
           agent.title = clip(m.description || m.agentType, 80); agent.model = m.model || '';
         } catch { /* older versions have no meta file */ }
       }
-      this.items.set(file, { agent, sid, parent, tail: new Tail(file), mtime: st.mtimeMs, ended: false, msgs: new Set() });
+      this.items.set(file, { file, agent, sid, parent, tail: new Tail(file), mtime: st.mtimeMs, ended: false, msgs: new Set() });
     };
     const root = path.join(this.home, 'projects');
     for (const p of list(root)) {
@@ -119,6 +120,59 @@ export class ClaudeSource {
     }
     // One reply is stored as several rows, all carrying its final stop reason.
     if (m.stop_reason === 'end_turn' && parts.some((p) => p.type === 'text')) { it.ended = true; a.done(t); }
+  }
+
+  // Today's numbers for the recap, read separately from the live view.
+  today(it, clock) {
+    it.day ??= new DayLog(it.file, (T, r, s) => this.count(it, T, r, s), it.agent.cwd);
+    return it.day.read(clock);
+  }
+
+  count(it, T, r, s) {
+    const m = r.message, t = Date.parse(r.timestamp);
+    if ((r.type !== 'user' && r.type !== 'assistant') || !m || !t || r.isCompactSummary || (r.isSidechain && !it.parent)) return;
+    if (r.cwd) { T.where = r.cwd; T.home ||= r.cwd; }
+    const parts = Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }];
+    s.asks ??= new Set(); s.edits ??= new Map(); s.shells ??= new Set(); s.fresh ??= true;   // fresh: this turn's end has not been counted yet
+
+    if (r.type === 'user') {
+      const results = parts.filter((p) => p.type === 'tool_result');
+      if (results.length) T.beat(t);
+      for (const p of results) {
+        s.asks.delete(p.tool_use_id);
+        if (!p.is_error) T.file(t, s.edits.get(p.tool_use_id));
+        s.edits.delete(p.tool_use_id);
+        // Newer logs name the files a command changed. "shared" means someone else may have changed them.
+        const d = r.toolUseResult?.bashEditDiff;
+        if (d && !d.shared && !d.unavailable) for (const f of d.changedFiles || []) T.file(t, f);
+        else if (d?.shared ? d.changedFiles?.length : s.shells.has(p.tool_use_id)) T.unnamed(t);
+        s.shells.delete(p.tool_use_id);
+      }
+      for (const p of parts) {
+        if (p.type !== 'text') continue;
+        const text = String(p.text || '').trim();
+        if (/^\[Request interrupted/.test(text)) { T.end(t, false); s.asks.clear(); s.from = 0; continue; }
+        if (results.length) continue;
+        if (!/^Stop hook feedback/.test(text)) s.fresh = true;   // a stop hook only sends the same turn on
+        const typed = !r.isMeta && r.origin?.kind !== 'task-notification' && text.replace(/<(system-reminder|command-\w+|local-command-\w+)>[\s\S]*?<\/\1>/g, '').trim();
+        if (typed) { T.begin(t); s.asks.clear(); } else if (T.on) T.beat(t); else s.from = t;   // may or may not set the agent off
+      }
+      if (T.on && s.asks.size) T.held = true;
+      return;
+    }
+    if (!T.on) T.begin(s.from && t >= s.from && t - s.from <= GAP ? s.from : t);
+    s.from = 0;
+    T.beat(t);
+    if (r.isApiErrorMessage) { T.end(t, false); return; }
+    for (const p of parts) {
+      if (p.type !== 'tool_use') continue;
+      const { kind } = classifyTool(p.name, p.input);
+      if (SHELL.test(p.name)) { T.command(t, kind === 'test'); if (kind === 'edit') s.shells.add(p.id); }
+      else if (kind === 'edit') s.edits.set(p.id, p.input?.file_path || p.input?.notebook_path);
+      else if (kind === 'wait') s.asks.add(p.id);
+    }
+    if (s.asks.size) T.held = true;   // the clock stops while a question waits for the user
+    if (m.stop_reason === 'end_turn' && parts.some((p) => p.type === 'text')) { T.end(t, s.fresh); s.fresh = false; }
   }
 
   plan(a, { name, input = {} }) {
