@@ -24,6 +24,7 @@ h1{font-size:19px;line-height:1.1;color:var(--g)}
 #now.warn{background:var(--warn);border-color:#fff0c0;color:#241a02}#now.warn b{color:#241a02}
 #stats{display:flex;gap:20px;padding:6px 18px}
 #stats dt{color:var(--dim);font-size:13px;white-space:nowrap}#stats dd{font-weight:700;font-size:18px;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+#stats .warn>*{color:var(--warn)}
 nav{display:flex;gap:8px;flex:none}
 #bottom{position:fixed;left:12px;right:12px;bottom:12px;display:flex;gap:12px;align-items:center;pointer-events:none}
 #bottom>*{pointer-events:auto}
@@ -49,6 +50,6 @@ nav{display:flex;gap:8px;flex:none}
 .empty{color:var(--dim)}
 .qr{display:block;width:min(100%,300px);margin:14px auto;border-radius:6px}
 .wide{width:100%;margin-top:12px}
-@media(max-width:1180px){#stats{gap:14px;padding:6px 12px}#stats div:nth-child(3),#stats div:nth-child(4){display:none}}
+@media(max-width:1180px){#stats{gap:14px;padding:6px 12px}}
 @media(max-width:860px){#stats{display:none}}
 @media(max-width:560px){#top{flex-wrap:wrap;gap:8px}.left{width:100%}.brand canvas{width:40px;height:40px}nav{width:100%}nav button{flex:1}#panel{top:auto;height:62%;}#bottom{flex-wrap:wrap}.group button{padding:4px 10px}}

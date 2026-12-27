@@ -1,4 +1,3 @@
-import os from 'node:os';
 import { ClaudeSource } from './sources/claude.js';
 import { CodexSource } from './sources/codex.js';
 import { AntigravitySource } from './sources/antigravity.js';
@@ -20,7 +19,6 @@ export class Vault {
       }
     };
     this.sources = [new ClaudeSource(emit), new CodexSource(emit), new AntigravitySource(emit)];
-    this.cpu = { idle: 0, total: 0, pct: 0 };
     this.actions = [];
   }
 
@@ -56,14 +54,8 @@ export class Vault {
   log(id) { return this.all().find((a) => a.id === id)?.log ?? null; }
 
   stats() {
-    let idle = 0, total = 0;
-    for (const c of os.cpus()) { idle += c.times.idle; for (const k in c.times) total += c.times[k]; }
-    const dt = total - this.cpu.total;
-    if (dt > 0) this.cpu = { idle, total, pct: Math.round(100 * (1 - (idle - this.cpu.idle) / dt)) };
     const since = Date.now() - 300e3;
     return {
-      cpu: this.cpu.pct,
-      memUsed: os.totalmem() - os.freemem(), memTotal: os.totalmem(),
       actions: this.feed.filter((e) => e.type === 'tool' && e.t > since).length,
       days: this.days,
     };

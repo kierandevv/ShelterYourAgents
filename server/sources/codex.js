@@ -85,8 +85,6 @@ export class CodexSource {
       a.context = p.info.last_token_usage?.total_tokens || a.context;
       a.contextMax = p.info.model_context_window || a.contextMax;
       a.outTokens = p.info.total_token_usage?.output_tokens || a.outTokens;
-      const w = [p.rate_limits?.primary, p.rate_limits?.secondary].find((x) => x?.window_minutes === 10080);
-      if (w) a.limit = w.used_percent;
     } else if (/approval_request|request_user_input|elicitation_request/.test(p.type || ''))
       a.start(t, null, { kind: 'wait', detail: 'Needs your OK to continue' });
     else if (p.type === 'item_completed' && p.item?.type === 'UserMessage' && !it.guardian) {

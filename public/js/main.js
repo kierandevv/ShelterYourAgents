@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
-const S = { all: [], shown: [], feed: [], stats: {}, hours: store.get('hours', 24), panel: null, agent: null, log: [] };
+const S = { all: [], shown: [], feed: [], hours: store.get('hours', 24), panel: null, agent: null, log: [] };
 const scene = new Scene($('vault'), { onPick: (h) => (h ? (h.type === 'agent' ? openAgent(h.id) : openPanel('rooms', h.id)) : closePanel()) });
 window.vault = scene;
 
@@ -29,19 +29,15 @@ function addLog(e) { S.feed.push(e); if (S.feed.length > 400) S.feed.shift(); if
 
 function hud() {
   const work = S.shown.filter((a) => a.status === 'working'), wait = S.shown.filter((a) => a.status === 'waiting');
-  $('summary').textContent = `${work.length + wait.length} working, ${S.shown.length - work.length - wait.length} resting`;
-  $('s-work').textContent = `${work.length + wait.length} / ${S.shown.length}`;
+  const rest = S.shown.length - work.length - wait.length;
+  $('summary').textContent = S.shown.length ? `${S.shown.length} agent${S.shown.length === 1 ? '' : 's'}, ${work.length + wait.length} active` : 'The vault is empty';
+  $('s-work').textContent = work.length; $('s-wait').textContent = wait.length; $('s-rest').textContent = rest; $('s-wait-box').classList.toggle('warn', wait.length > 0);
   const a = wait[0] || work.find((x) => !x.parent) || work[0], now = $('now');
   now.hidden = !a; now.classList.toggle('warn', !!wait[0]);
   if (a) { $('now-label').textContent = wait[0] ? `${PROVIDERS[a.provider].name} needs you` : `${PROVIDERS[a.provider].name} is on the job`; $('now-text').textContent = wait[0] ? `${a.title}: ${a.act.detail}` : a.title; now.onclick = () => openAgent(a.id); }
   document.title = wait.length ? `(${wait.length}) needs you - Shelter Your Agents` : 'Shelter Your Agents';
-  const lim = S.all.filter((x) => x.limit != null).sort((x, y) => y.lastAt - x.lastAt)[0];
-  $('s-limit-box').hidden = !lim; if (lim) $('s-limit').textContent = `${Math.round(lim.limit)}%`;
 }
-function setStats(s) {
-  S.stats = s; $('s-act').textContent = s.actions; $('s-cpu').textContent = `${s.cpu}%`;
-  $('s-mem').textContent = `${Math.round(s.memUsed / 2 ** 30)} / ${Math.round(s.memTotal / 2 ** 30)} GB`;
-}
+function setStats(s) { $('s-act').textContent = s.actions; }
 
 // ---- panels ----
 function openPanel(name, arg) { S.panel = name; S.arg = arg; S.agent = null; scene.sel = null; S.sig = ''; renderPanel(true); }
@@ -97,7 +93,7 @@ const VIEWS = {
     b.append(el('p', `state ${a.status}`, a.status === 'waiting' ? `Needs you: ${a.act.detail}` : doing(a)));
     const d = el('dl', 'facts'), f = (k, v) => v && d.append(el('dt', '', k), el('dd', '', v));
     f('Agent', PROVIDERS[a.provider].name + (a.parent ? ' helper' : '')); if (a.parent && find(a.parent)) f('Working for', find(a.parent).title); f('Model', a.model); f('Project', a.project); f('Folder', a.cwd.replace(/^\\\\\?\\/, '')); f('Last active', ago(a.lastAt)); f('Last order', a.prompt);
-    if (a.context) { const pct = a.contextMax ? Math.min(100, (a.context / a.contextMax) * 100) : 0; f('Memory in use', `${count(a.context)} tokens${pct ? ` of ${count(a.contextMax)}` : ''}`); if (pct) { const m = el('div', 'meter'), i = el('i'); i.style.width = `${pct}%`; m.append(i); d.lastChild.append(m); } }
+    if (a.context) { const pct = a.contextMax ? Math.min(100, (a.context / a.contextMax) * 100) : 0; f('Context used', `${count(a.context)} tokens${pct ? ` of ${count(a.contextMax)}` : ''}`); if (pct) { const m = el('div', 'meter'), i = el('i'); i.style.width = `${pct}%`; m.append(i); d.lastChild.append(m); } }
     b.append(d);
     if (a.plan?.length) { b.append(el('h3', '', `Plan (${a.plan.filter((x) => x.done).length} of ${a.plan.length} done)`)); const ol = el('ol', 'plan'); a.plan.forEach((x) => ol.append(el('li', x.done ? 'done' : x.now ? 'now' : '', x.text))); b.append(ol); }
     b.append(el('h3', '', 'Recent activity')); const ul = el('ul', 'log'); S.log.slice(-60).reverse().forEach((e) => ul.append(entry(e))); b.append(S.log.length ? ul : el('p', 'empty', 'Nothing recorded in the part of the log that was read.'));

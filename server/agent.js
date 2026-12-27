@@ -21,7 +21,6 @@ export class Agent {
     this.context = 0;        // tokens currently in the context window
     this.contextMax = 0;
     this.outTokens = 0;      // tokens written, as far as the log was read
-    this.limit = null;       // weekly limit used, in percent (Codex)
     this.plan = null;        // [{ text, done, now }]
     this.prompt = '';
     this.pending = new Map();
@@ -78,10 +77,10 @@ export class Agent {
   }
 
   view() {
-    const { id, provider, model, parent, startedAt, lastAt, open, act, tool, context, contextMax, outTokens, limit, plan, prompt, cwd } = this;
+    const { id, provider, model, parent, startedAt, lastAt, open, act, tool, context, contextMax, outTokens, plan, prompt, cwd } = this;
     const project = cwd.replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
     return {
-      id, provider, model, parent, startedAt, lastAt, open, context, contextMax, outTokens, limit, plan, prompt, project, cwd,
+      id, provider, model, parent, startedAt, lastAt, open, context, contextMax, outTokens, plan, prompt, project, cwd,
       title: this.title || this.prompt || 'Untitled session',
       status: this.status(),
       act: this.busy ? act : null,
