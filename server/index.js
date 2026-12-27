@@ -24,6 +24,12 @@ function serve(req, res, url) {
     res.writeHead(log ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(log ?? []));
     return;
   }
+  if (url.pathname === '/api/recap') {
+    vault.recap.fresh().then((data) => JSON.stringify(data)).then(
+      (json) => res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(json),
+      (e) => { console.error(`Recap: ${e.message}`); res.writeHead(500).end(); });
+    return;
+  }
 
   let file;
   try { file = path.join(ROOT, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)); } catch { res.writeHead(400).end(); return; }

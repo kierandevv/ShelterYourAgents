@@ -1,6 +1,7 @@
 import { ClaudeSource } from './sources/claude.js';
 import { CodexSource } from './sources/codex.js';
 import { AntigravitySource } from './sources/antigravity.js';
+import { Recap, midnight } from './recap.js';
 
 const DAY = 864e5;
 
@@ -19,6 +20,7 @@ export class Vault {
       }
     };
     this.sources = [new ClaudeSource(emit), new CodexSource(emit), new AntigravitySource(emit)];
+    this.recap = new Recap(this.sources);
     this.actions = [];
   }
 
@@ -28,13 +30,14 @@ export class Vault {
     this.feed = this.feed.slice(-300);
     this.booting = false;
     this.timers = [setInterval(() => this.discover(), 4000), setInterval(() => this.tick(), 700), setInterval(() => this.send('stats', this.stats()), 2000)];
+    this.recap.start();
     return this;
   }
 
-  stop() { this.timers?.forEach(clearInterval); }
+  stop() { this.timers?.forEach(clearInterval); this.recap.stop(); }
 
   each(fn) { for (const s of this.sources) try { fn(s); } catch (e) { console.error(`${s.constructor.name}: ${e.message}`); } }
-  discover() { this.each((s) => s.discover(Date.now() - this.days * DAY)); }
+  discover() { this.each((s) => s.discover(Math.min(Date.now() - this.days * DAY, midnight(Date.now())))); }
 
   tick() {
     this.each((s) => s.poll(Date.now()));

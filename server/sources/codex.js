@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Agent } from '../agent.js';
 import { Tail, headRow } from '../tail.js';
-import { classifyTool, classifyCommand, clip } from '../classify.js';
+import { DayLog } from '../recap.js';
+import { classifyTool, classifyCommand, clip, SHELL } from '../classify.js';
 
 const ID = /([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 
@@ -50,7 +51,7 @@ export class CodexSource {
       if (parent) a.parent = `codex:${parent}`;
       const guardian = sub?.other === 'guardian' || meta.thread_source === 'guardian_review';
       if (guardian) a.title = 'Safety reviewer';
-      this.items.set(id, { id, agent: a, guardian, tail: new Tail(file), mtime: st.mtimeMs, running: false });
+      this.items.set(id, { id, file, agent: a, guardian, tail: new Tail(file), mtime: st.mtimeMs, running: false });
     }
   }
 
@@ -74,6 +75,44 @@ export class CodexSource {
     if (r.type === 'turn_context') { a.cwd = p.cwd || a.cwd; a.model = p.model || a.model; }
     else if (r.type === 'event_msg') this.event(it, a, p, t);
     else if (r.type === 'response_item') this.item(it, a, p, t);
+  }
+
+  // Today's numbers for the recap, read separately from the live view.
+  today(it, clock) {
+    it.day ??= new DayLog(it.file, (T, r, s) => this.count(T, r, s), it.agent.cwd);
+    return it.day.read(clock);
+  }
+
+  count(T, r, s) {
+    const p = r.payload || {}, t = Date.parse(r.timestamp), call = /^(custom_tool|function)_call$/.test(p.type || '');
+    if (!t) return;
+    if (r.type === 'turn_context' && p.cwd) T.where = p.cwd;
+    s.asks ??= new Set();
+    if (p.type === 'task_started') { s.seen = true; s.asks.clear(); T.begin(t); return; }
+    if (p.type === 'task_complete' || p.type === 'turn_aborted') {
+      if (T.on || !s.seen) T.end(t, p.type === 'task_complete');
+      s.seen = true; s.asks.clear(); return;
+    }
+    if (T.on || (!s.seen && (call || p.type === 'reasoning'))) T.beat(t);   // not seen: reading began inside a turn
+    if (/_call_output$/.test(p.type || '')) s.asks.delete(p.call_id);
+    if (p.type !== 'token_count') s.asks.delete('ok');
+
+    if (/approval_request|request_user_input|elicitation_request/.test(r.type === 'event_msg' && p.type || '')) s.asks.add('ok');
+    else if (p.type === 'item_completed' && p.item?.type === 'CommandExecution') {
+      if (p.item.source === 'unified_exec_interaction') return;   // only looks in on a running command
+      const { kind } = classifyCommand((p.item.parsed_cmd || []).map((c) => c.cmd || '').join('\n') || [p.item.command].flat().pop());
+      T.command(t, kind === 'test');
+      if (kind === 'edit') T.unnamed(t);
+    } else if (p.type === 'item_completed' && p.item?.type === 'FileChange') {
+      if (p.item.status === 'completed') for (const f of Object.keys(p.item.changes || {})) T.file(t, f);
+    } else if (p.type === 'patch_apply_end') { if (p.success) for (const f of Object.keys(p.changes || {})) T.file(t, f); }
+    else if (call) {   // only used where the log has no finished-command rows
+      let input = {}; try { input = JSON.parse(p.arguments || '{}'); } catch { /* free-form input */ }
+      const c = p.name === 'exec' && p.type === 'custom_tool_call' ? /exec_command|\)\)\(/.test(p.input) && readScript(p.input) : SHELL.test(p.name) && classifyTool(p.name, input);
+      if (c) T.command(t, c.kind === 'test', 'calls');
+      if (p.name === 'request_user_input') s.asks.add(p.call_id);
+    }
+    if (T.on && s.asks.size) T.held = true;
   }
 
   event(it, a, p, t) {
