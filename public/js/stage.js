@@ -5,16 +5,17 @@ import { atlas, noise, liveTex, drawScreens } from './atlas.js';
 import { ROOMS, H, SHAFT, DEEP, PITCH } from './rooms.js';
 import { buildRoom, buildShaft, buildCabin } from './interiors.js';
 import { buildOutside, GROUND } from './outside.js';
-import { bake } from './bake.js';
+import { bake, crew as lighters } from './bake.js';
+import { Still, STILL } from './still.js';
 import { Crew } from './crew.js';
-import { drawDweller, badge, PROVIDERS } from './dweller.js';
+import { badge, PROVIDERS } from './dweller.js';
+import { Painter, CARD } from './painter.js';
 import { layout, frame, FULL, SHORT, DOT } from './labels.js';
 import { column, bandOf, viewOf } from './column.js';
 
 const BOUNDS = { x: -34, y: -26, w: 1198, h: 5 * PITCH + 26, notch: { x: 140, y: 152 } }, FOV = 46, TAN = Math.tan((FOV * Math.PI) / 360);
 const EYE = 64;                        // each room is seen from this height above its floor…
 const SLIDE = { x: 0.34, y: 0.2 };     // …and this much of the true perspective is left in, as parallax
-const CARD = { w: 116, h: 108, foot: 9 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const lerp = (a, b, t) => a + (b - a) * t, ramp = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -46,31 +47,39 @@ export class Scene {
   constructor(canvas, { onPick, onHover }) {
     this.cv = canvas; this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.over = document.createElement('canvas'); this.over.id = 'labels'; canvas.after(this.over); this.c = this.over.getContext('2d');
-    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#060d22'); this.eye = new THREE.PerspectiveCamera(FOV, 1, 20, 9000);
+    this.gl.autoClear = false; this.scene = new THREE.Scene(); this.still = new Still(this.gl); this.painter = new Painter(); canvas.addEventListener('webglcontextrestored', () => this.still.drop());
+    this.eye = new THREE.PerspectiveCamera(FOV, 1, 20, 9000);
     this.cam = { x: 0, y: 0, z: 1 }; this.fitted = true; this.sel = null; this.hover = null; this.t = 0; this.onPick = onPick; this.onHover = onHover; this.pad = { t: 64, r: 0, b: 50, l: 0 }; this.v = this.cam;   // v: the view being drawn, which on a phone is one room at a time
     this.crew = new Crew(calm); this.people = this.crew.people; this.cards = new Map(); this.cabins = []; this.cuts = new Map(); this.labels = [];
     this.build(); this.input(); new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
     const top = document.getElementById('top'), seen = new ResizeObserver(() => this.corner()); if (top) for (const e of [top, ...top.children]) seen.observe(e);   // the cards along the top
-    let last = performance.now();
+    let last = performance.now(), prev = last;
     const loop = (now) => {
-      requestAnimationFrame(loop); if (now - last < 15) return;   // 60 frames a second is plenty, even on faster screens
+      requestAnimationFrame(loop); const gap = now - prev, busy = this.moving(); prev = now; if (busy) this.pace(gap); if (!busy && now - last < 15) return;   // as often as the screen can while something travels, 60 a second otherwise
       const dt = Math.min(60, (now - last) / 1000); last = now; this.t += dt; this.crew.step(dt); this.coast(dt); this.draw(dt); };   // large steps are fine: a hidden tab catches up at once
     requestAnimationFrame(loop);
   }
   sync(agents) { this.crew.sync(agents); }
+  moving() { if (this.held || this.slide || this.glide) return true; for (const p of this.people.values()) if (p.path.length || p.joy > 0) return true; return false; }
+  // Too slow for a while: draw with fewer pixels. If that does not help, something else is holding it up, so go back.
+  pace(gap) {
+    if (this.settled || !this.ready || gap > 200) return; const q = (this.beat ||= { n: 0, sum: 0 }); q.n++; q.sum += gap; if (q.n < 60) return; const mean = q.sum / q.n; this.beat = null;
+    if (this.trial && mean > this.trial * 0.88) { this.quality /= 0.75; this.settled = true; this.resize(); return; }
+    this.trial = 0; if (mean < 20) return; if (this.dpr * this.quality * 0.75 < 1) { this.settled = true; return; } this.trial = mean; this.quality *= 0.75; this.resize();
+  }
 
   // ---- building ----
   build() {
-    this.far = buildOutside(this.scene).far; this.land = this.scene.children.filter((o) => !o.isLight && o.material?.name !== 'cutaway'); this.sets = ROOMS.map((r) => this.furnish(r, buildRoom(r), DEEP + 46, H));
+    this.outside = buildOutside(this.scene); this.far = this.outside.far; this.land = this.scene.children.filter((o) => !o.isLight && o.material?.name !== 'cutaway'); this.scene.traverse((o) => { if (o.isLight) o.layers.enable(STILL); else o.layers.set(STILL); }); this.sets = ROOMS.map((r) => this.furnish(r, buildRoom(r), DEEP + 46, H));
     const total = 4 * PITCH + H, b = buildShaft(total, PITCH); this.well = this.furnish({ id: 'lift', x: SHAFT.x, y: 0, w: SHAFT.w, floorY: -total + 0, base: 0 }, { b, parts: [] }, 104, PITCH, true);
     this.cabinGeo = buildCabin().geometry();
     const jobs = [...this.sets].sort((a, b2) => (a.r.id === 'rest' ? -1 : 0) - (b2.r.id === 'rest' ? -1 : 0)); jobs.push(this.well);
-    const next = () => { const s = jobs.shift(); if (!s) { this.ready = true; return; } this.light(s); setTimeout(next, 0); }; setTimeout(next, 0);   // rooms light up one after another
+    lighters.start(); this.bright = 0; Promise.all(jobs.map((s) => this.light(s))).then(() => { this.ready = true; lighters.stop(); });   // rooms light up as they are worked out
   }
   furnish(r, { b, parts }, dep, tall) {
     const g = new THREE.Group(), set = { r, g, b, dep, tall, parts: [], mats: [], glows: [], lit: 1, door: parts.door }; g.matrixAutoUpdate = false; this.scene.add(g);
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; g.add(m); return m; };
-    const main = lit(); set.mats.push(main); add(b.geometry(), main);
+    const main = lit(); set.mats.push(main); add(b.geometry(), main).layers.set(STILL);
     if (b.live.pos.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.live.pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.live.uv, 2)); set.screens = add(q, new THREE.MeshBasicMaterial({ map: liveTex, fog: false, side: THREE.DoubleSide })); }
     if (b.beams.pos.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.beams.pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(b.beams.col, 3)); set.beams = add(q, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })); set.beams.renderOrder = 7; }
     for (const l of b.glows) { const s = halo(l.hex, l.r, 0.5); s.position.set(l.x, l.y, -l.d + 8); g.add(s); set.glows.push(s); }
@@ -82,18 +91,18 @@ export class Scene {
     if (parts.papers) set.papers = [...Array(8)].map((_, i) => { const m = add(new THREE.PlaneGeometry(11, 14), new THREE.MeshBasicMaterial({ color: '#8fdcff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.userData.i = i; return m; });
     return set;
   }
-  light(s) {
+  async light(s) {
     if (s === this.well) {   // the same storey over and over: bake one and repeat it
-      const n = s.b.lamps.length / 6; const one = { pos: s.b.pos, nor: s.b.nor, col: s.b.col, em: s.b.em, wallTint: s.b.wallTint, lamps: s.b.lamps.slice(0, n) }, k = bake(one, SHAFT.w, PITCH, s.dep); k.tex.wrapT = THREE.RepeatWrapping; s.vol = k;
-    } else s.vol = bake(s.b, s.r.w, s.tall, s.dep);
+      const n = s.b.lamps.length / 6; const one = { pos: s.b.pos, nor: s.b.nor, col: s.b.col, em: s.b.em, wallTint: s.b.wallTint, lamps: s.b.lamps.slice(0, n) }, k = await bake(one, SHAFT.w, PITCH, s.dep); k.tex.wrapT = THREE.RepeatWrapping; s.vol = k;
+    } else s.vol = await bake(s.b, s.r.w, s.tall, s.dep);
     for (const m of s.mats) { m.uniforms.uVol.value = s.vol.tex; m.uniforms.uSize.value = s.vol.size; m.uniforms.uOn.value = 1; } if (s === this.well) { s.vol.size.y = PITCH; }
-    s.b = null;
+    s.b = null; this.bright++;
   }
 
   // ---- camera: a page position (cam.x, cam.y) and a scale, turned into a real camera ----
   resize() {
     this.dpr = Math.min(2, devicePixelRatio || 1); this.vw = Math.max(1, this.cv.clientWidth); this.vh = Math.max(1, this.cv.clientHeight);
-    this.gl.setPixelRatio(this.dpr); this.gl.setSize(this.vw, this.vh, false); this.over.width = this.vw * this.dpr; this.over.height = this.vh * this.dpr; this.eye.aspect = this.vw / this.vh; this.eye.updateProjectionMatrix();
+    this.fine = this.dpr * (this.quality ||= 1); this.gl.setPixelRatio(this.fine); this.gl.setSize(this.vw, this.vh, false); this.over.width = this.vw * this.dpr; this.over.height = this.vh * this.dpr; this.eye.aspect = this.vw / this.vh; this.eye.updateProjectionMatrix();
     const tall = this.vw <= 720 || this.vh <= 480, turned = tall !== !!this.tall; this.tall = tall && column(this.vw); if (!tall) { this.pad.t = 64; this.pad.b = 50; } if (this.fitted || turned) this.fit(); else { this.measure(); this.clamp(); }
   }
   fit() { this.glide = null; this.measure(); this.kept = this.blocks[0]; this.cam = this.framed(); this.fitted = true; this.slide = 0; }
@@ -167,20 +176,30 @@ export class Scene {
     const busy = {}; let alarm = false; for (const p of this.people.values()) { if (!p.path.length && p.room) busy[p.room] = (busy[p.room] || 0) + 1; if (p.a.status === 'waiting') alarm = true; }
     if (!this.tv || t - this.tv > 0.1 || alarm !== this.alarm) { drawScreens(t, alarm); this.tv = t; this.alarm = alarm; }
     const place = (g, x, y, cx, cy) => { const [a, b] = this.lean(cx, cy); g.matrix.set(1, 0, -a, x, 0, 1, -b, y, 0, 0, 1, 0, 0, 0, 0, 1); g.matrixWorldNeedsUpdate = true; };
-    const e = this.eye.position, pass = (view, band) => {
+    // Nearly everything stands still nearly all the time. While the view rests, that part comes from a picture taken once.
+    const near = 1 - Math.exp(-dt * 3.7); for (const s of this.sets) { const on = busy[s.r.id] ? 1 : 0.5; s.lit = Math.abs(on - s.lit) < 0.004 ? on : s.lit + (on - s.lit) * near; }
+    const c0 = this.cam, how = this.still.plan([c0.x, c0.y, c0.z, this.vw, this.vh, this.fine, this.outside.stamp, this.bright].join(), this.sets.map((s) => s.lit));
+    const e = this.eye.position, pass = (view, band, first = true, bare = false) => {
       this.aim(view); this.eye.updateMatrixWorld(); this.scene.fog.near = e.z + 180; this.scene.fog.far = e.z + 1500; place(this.far, 0, 0, -60, GROUND + 96);
-      for (const o of this.land) o.visible = !band || band.sky; this.well.g.visible = !band;
+      for (const o of this.land) { const s = o.userData.patch; o.visible = !bare && (!band || (band.sky && (!s || (s.center.x + s.radius > band.x && s.center.x - s.radius < band.x + band.w && s.center.y + s.radius > -band.y - band.h && s.center.y - s.radius < -band.y)))); } this.well.g.visible = !band;
       for (const s of this.sets) if (!band || s.r.id === band.id) this.animate(s, t, busy[s.r.id] || 0, place); else s.g.visible = false;
-      if (!band) place(this.well.g, SHAFT.x, -H, SHAFT.x + SHAFT.w / 2, e.y); this.actors(t, band); this.gl.render(this.scene, this.eye);
+      if (!band) place(this.well.g, SHAFT.x, -H, SHAFT.x + SHAFT.w / 2, e.y); if (first) this.actors(t, band); this.gl.render(this.scene, this.eye);
     }, { gl, tall, cam } = this;
-    if (!tall) { gl.setScissorTest(false); pass(cam); } else {   // the same camera again and again, moved so that each room lands in its own strip
-      gl.setScissorTest(false); gl.setClearColor('#040505'); gl.clear(); gl.setScissorTest(true);
-      for (const b of tall.bands) { const y = (b.top - cam.y) * cam.z, h = b.h * cam.z; if (y + h < 0 || y > this.vh) continue; gl.setScissor(0, this.vh - y - h, this.vw, h); pass(viewOf(b, cam), b); }
+    const all = (cut, first) => {
+      if (!tall) { cut(0, 0, this.vw, this.vh); pass(cam, null, first); return; }   // on a phone: the same camera again and again, moved so that each room lands in its own strip
+      for (const b of tall.bands) { const y = (b.top - cam.y) * cam.z, h = b.h * cam.z; if (y + h < 0 || y > this.vh) continue; cut(0, this.vh - y - h, this.vw, h); pass(viewOf(b, cam), b, first); }
+    }, back = tall ? '#040505' : '#060d22';
+    if (how === 'take') this.still.paint(back, this.fine, this.eye, (cut) => all(cut, false));
+    else for (const i of this.still.dim) {   // only the opening of the room whose light is changing
+      const r = this.sets[i].r, band = tall ? tall.bands[i] : null, v = band ? viewOf(band, cam) : cam, x = Math.max(0, (r.x - v.x) * v.z), y = Math.max(0, (r.y - v.y) * v.z), X = Math.min(this.vw, (r.x + r.w - v.x) * v.z), Y = Math.min(this.vh, (r.y + H - v.y) * v.z); if (X - x < 1 || Y - y < 1) continue;
+      this.still.paint(back, this.fine, this.eye, (cut) => { cut(x, this.vh - Y, X - x, Y - y); pass(v, band, false, true); });
     }
+    gl.setScissorTest(false); if (how === 'all') { gl.setClearColor(back); gl.clear(); this.eye.layers.enableAll(); } else { this.still.show(); this.eye.layers.set(0); }
+    gl.setScissorTest(!!tall); all((x, y, w, h) => gl.setScissor(x, y, w, h), true);
     const o = this.c; o.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); o.clearRect(0, 0, this.vw, this.vh); this.plates(o); this.tags(o, dt); this.signs(o);
   }
   animate(s, t, n, place) {
-    const r = s.r, on = n ? 1 : 0.5, c = this.v; s.g.visible = r.x < c.x + this.vw / c.z && r.x + r.w > c.x && r.y < c.y + this.vh / c.z && r.y + H > c.y; if (!s.g.visible) { s.lit = on; return; } place(s.g, r.x, -r.y - H, r.x + r.w / 2, -r.y - H + EYE); s.lit += (on - s.lit) * 0.06; for (const m of s.mats) m.uniforms.uLit.value = s.lit;
+    const r = s.r, c = this.v; s.g.visible = r.x < c.x + this.vw / c.z && r.x + r.w > c.x && r.y < c.y + this.vh / c.z && r.y + H > c.y; if (!s.g.visible) return; place(s.g, r.x, -r.y - H, r.x + r.w / 2, -r.y - H + EYE); for (const m of s.mats) m.uniforms.uLit.value = s.lit;
     if (s.screens) s.screens.material.color.setScalar(0.35 + s.lit * 0.75); if (s.beams) s.beams.material.opacity = s.lit; for (const g of s.glows) g.material.opacity = 0.55 * s.lit * s.lit;
     if (s.door) s.door.open = this.crew.door; for (const p of s.parts) { const m = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, scale: 1 }; p.move(m, t, n); const o = (this.tmp ||= new THREE.Object3D()); o.position.set(p.x + m.x, p.y + m.y, -p.d + (m.z || 0)); o.rotation.set(m.rx, m.ry, m.rz); o.scale.setScalar(m.scale); o.updateMatrix(); p.mesh.matrix.copy(o.matrix); p.mesh.matrixWorldNeedsUpdate = true; p.m.uniforms.uLocal.value.copy(o.matrix); }
     if (s.core) s.core.uniforms.k.value = (n ? 1.15 + Math.sin(t * 5) * 0.2 : 0.6 + Math.sin(t * 1.5) * 0.08);
@@ -191,15 +210,15 @@ export class Scene {
 
   // ---- the flat people ----
   card(p) {
-    const cv = document.createElement('canvas'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.premultiplyAlpha = true;
+    const tex = new THREE.DataTexture(new Uint8Array(4), 1, 1); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const geo = (this.cardGeo ||= new THREE.PlaneGeometry(CARD.w, CARD.h).translate(0, CARD.h / 2 - CARD.foot, 0)), mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, premultipliedAlpha: true, side: THREE.DoubleSide, fog: false });
     const mesh = new THREE.Mesh(geo, mat), blob = new THREE.Mesh((this.blobGeo ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, fog: false })), glow = halo('#ffd98a', 62, 0.6); mesh.renderOrder = 3; blob.renderOrder = 2; glow.renderOrder = 1; blob.scale.set(44, 1, 17); this.scene.add(mesh, blob, glow);
-    const k = { cv, tex, mesh, blob, glow, at: -1, res: 0 }; this.cards.set(p.id, k); return k;
+    const k = { tex, mesh, blob, glow, at: -1, res: 0 }; this.cards.set(p.id, k); return k;
   }
   actors(t, band) {
     let lifts = 0;
     for (const p of this.people.values()) {
-      const k = this.cards.get(p.id) || this.card(p), here = !band || bandOf(this.tall, p) === band; k.mesh.visible = here; if (!here) { k.blob.visible = k.glow.visible = false; continue; } const [a, b] = this.leanFor(p), x = p.x + a * p.z, y = -p.y + b * p.z, lie = p.pose === 'sleep';
+      const k = this.cards.get(p.id) || this.card(p), v = this.v, here = band ? bandOf(this.tall, p) === band : p.x > v.x - 70 && p.x < v.x + this.vw / v.z + 70 && p.y > v.y - 20 && p.y < v.y + this.vh / v.z + 110; k.mesh.visible = here; if (!here) { k.blob.visible = k.glow.visible = false; continue; } const [a, b] = this.leanFor(p), x = p.x + a * p.z, y = -p.y + b * p.z, lie = p.pose === 'sleep';
       k.mesh.position.set(x, y, -p.z); k.mesh.scale.x = p.d < 0 && !lie ? -1 : 1; k.blob.visible = !lie; k.blob.position.set(x, y + 0.5, -p.z - 1); k.glow.visible = p.id === this.sel || (this.hover?.type === 'agent' && this.hover.id === p.id); k.glow.position.set(x, y + 38, -p.z - 6);
       // take on the light of the room
       const s = p.lift || (p.x > SHAFT.x && p.x < SHAFT.x + SHAFT.w) ? null : this.sets.find((q) => p.x >= q.r.x && p.x <= q.r.x + q.r.w && Math.abs(p.y - q.r.y - H + (p.spot?.up || 0) * 0) < PITCH - 8 && p.y <= q.r.y + H + 1 && p.y > q.r.y); let L = [1, 0.92, 0.8];
@@ -207,9 +226,10 @@ export class Scene {
       k.tint = k.tint ? k.tint.map((q, i) => lerp(q, L[i], 0.15)) : L; k.mesh.material.color.setRGB(...k.tint);
       if (p.lift) this.cabin(lifts++, p, b);
       // repaint only as often, and as large, as it shows
-      const e = this.eye.position, need = this.v.z * this.dpr * (e.z / (e.z + p.z)), res = [1.5, 2.5, 4, 6].find((q) => q >= need * 0.95) || 6, rate = lie ? 6 : p.pose === 'walk' ? 40 : 20;
-      if (res === k.res && t - k.at < 1 / rate && k.pose === p.pose) continue; if (res !== k.res) { k.cv.width = CARD.w * res; k.cv.height = CARD.h * res; k.res = res; k.tex.dispose(); }
-      k.at = t; k.pose = p.pose; const g = k.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, k.cv.width, k.cv.height); g.setTransform(res, 0, 0, res, (CARD.w / 2) * res, (CARD.h - CARD.foot) * res); drawDweller(g, { provider: p.a.provider, look: p.look, pose: p.pose, t, helper: !!p.a.parent }); k.tex.needsUpdate = true;
+      const e = this.eye.position, need = this.v.z * this.fine * (e.z / (e.z + p.z)), res = [1.5, 2.5, 4, 6].find((q) => q >= need * 0.95) || 6, rate = lie ? 6 : p.pose === 'walk' || p.pose === 'joy' ? 60 : 20;
+      if (k.asked || (res === k.res && t - k.at < 1 / rate && k.pose === p.pose)) continue;
+      k.at = t; k.pose = p.pose; k.res = res; k.asked = true;
+      this.painter.paint(res, { provider: p.a.provider, look: p.look, pose: p.pose, t, helper: !!p.a.parent }, ({ data, w, h }) => { k.asked = false; if (this.cards.get(p.id) !== k) return; if (k.tex.image.width !== w) k.tex.dispose(); k.tex.image = { data, width: w, height: h }; k.tex.needsUpdate = true; });
     }
     for (const [id, k] of this.cards) if (!this.people.has(id)) { for (const m of [k.mesh, k.blob, k.glow]) { this.scene.remove(m); m.material.dispose(); } k.tex.dispose(); this.cards.delete(id); }
     this.cabins.forEach((m, i) => (m.visible = i < lifts));

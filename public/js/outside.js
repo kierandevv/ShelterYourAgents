@@ -169,7 +169,16 @@ export function buildOutside(scene) {
   for (let i = 0; i < 2600; i++) { const x = -1450 + r() * 4100, y = height(x) - 8 - r() ** 1.3 * 1250; drop(x, y, 0.9 + r() * 2, light(x, y) * (0.8 + r() * 0.5), 5); }
   const edge = (x) => height(x); for (let x = -1500; x < 2650; x += 7 + r() * 16) { if (x > 88 && x < 200) continue; const s = 2.6 + r() ** 3 * 13; bins[s > 7 ? Math.floor(r() * 3) : 3 + Math.floor(r() * 2)].push([x, edge(x) + s * 0.05, s, 1.35, 1.2 + r() * 0.5, 0.7]); }   // loose along the top
   const o = new THREE.Object3D(), tint = new THREE.Color(), rock = new THREE.MeshLambertMaterial({ fog: false }); rock.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvUp = normalize(mat3(instanceMatrix) * normal).y;\n#endif'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.55, 1.22, smoothstep(-.75, .85, vUp));'); };
-  kinds.forEach((g, k) => { const list = bins[k], m = new THREE.InstancedMesh(g, rock, list.length); m.frustumCulled = false; list.forEach(([x, y, s, q, sx, sy], i) => { o.position.set(x, y, k > 2 ? -s * 0.2 : -s * 0.45); o.rotation.set(r() * 6, r() * 6, (r() - 0.5) * 0.5); o.scale.set(s, s, s); o.updateMatrix(); const st = new THREE.Matrix4().makeScale(sx, sy, 1).setPosition(x * (1 - sx), y * (1 - sy), 0).multiply(o.matrix); m.setMatrixAt(i, st); tint.set(['#8f7050', '#7d614a', '#977a57', '#786a5e', '#84634a'][Math.floor(r() * 5)]).multiplyScalar(q * (0.82 + r() * 0.3)); m.setColorAt(i, tint); }); scene.add(m); });
+  // Kept in patches, so that rocks out of view cost nothing.
+  const patch = (x, y) => Math.min(5, Math.max(0, Math.floor((x + 1500) / 700))) * 3 + (y > -330 ? 0 : y > -760 ? 1 : 2);
+  kinds.forEach((g, k) => {
+    const patches = new Map();
+    for (const [x, y, s, q, sx, sy] of bins[k]) {
+      o.position.set(x, y, k > 2 ? -s * 0.2 : -s * 0.45); o.rotation.set(r() * 6, r() * 6, (r() - 0.5) * 0.5); o.scale.set(s, s, s); o.updateMatrix(); const st = new THREE.Matrix4().makeScale(sx, sy, 1).setPosition(x * (1 - sx), y * (1 - sy), 0).multiply(o.matrix);
+      tint.set(['#8f7050', '#7d614a', '#977a57', '#786a5e', '#84634a'][Math.floor(r() * 5)]).multiplyScalar(q * (0.82 + r() * 0.3)); const n = patch(x, y); if (!patches.has(n)) patches.set(n, []); patches.get(n).push([st, tint.clone()]);
+    }
+    for (const list of patches.values()) { const m = new THREE.InstancedMesh(g, rock, list.length); list.forEach(([st, c], i) => { m.setMatrixAt(i, st); m.setColorAt(i, c); }); m.computeBoundingSphere(); m.userData.patch = m.boundingSphere; scene.add(m); }
+  });
 
   // ---- buried things, roots and what stands on top ----
   const u = new Builder(); u.at(0, 0, 0, 0, () => {
@@ -213,5 +222,5 @@ export function buildOutside(scene) {
     ground.material.color.setScalar(s.land); dusk.value = 1 - s.stars; { const v = 0.84 * s.land ** 0.4; sand.color.setRGB(v * (1 - 0.34 * s.stars), v * (1 - 0.24 * s.stars), v); } windows.material.color.setScalar(0.16 + 0.84 * s.lamps); scene.fog.color.set(s.fog);
     amb.color.set(s.top); amb.groundColor.set(s.low); amb.intensity = s.amb; beam.color.set(s.beam); beam.intensity = s.dir; beam.position.set(...s.from);
   };
-  turn(); setInterval(turn, 5000); return { far };
+  const scenery = { far, stamp: 0 }; turn(); setInterval(() => { turn(); scenery.stamp++; }, 5000); return scenery;
 }

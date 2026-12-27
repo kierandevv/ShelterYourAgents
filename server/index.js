@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { Vault } from './vault.js';
 import { PhoneDoor } from './phone.js';
@@ -10,6 +11,17 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'publ
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 const vault = new Vault({ days: Number(process.env.VAULT_DAYS) || 7 }).start();
+
+// The page's files, packed once and kept until they change.
+const packed = new Map();
+async function load(file) {
+  const st = await fs.promises.stat(file), tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, had = packed.get(file);
+  if (had?.tag === tag) return had;
+  const data = await fs.promises.readFile(file), zip = await new Promise((ok, no) => zlib.gzip(data, (e, z) => (e ? no(e) : ok(z))));
+  const now = { tag, data, zip: zip.length < data.length * 0.9 ? zip : null };
+  packed.set(file, now);
+  return now;
+}
 
 // Read-only pages and data, shared by both doors.
 function serve(req, res, url) {
@@ -34,10 +46,12 @@ function serve(req, res, url) {
   let file;
   try { file = path.join(ROOT, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)); } catch { res.writeHead(400).end(); return; }
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403).end(); return; }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404).end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-cache' }).end(data);
-  });
+  load(file).then(({ tag, data, zip }) => {
+    const head = { 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return; }
+    const small = zip && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, { ...head, 'Content-Type': `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, ...(small && { 'Content-Encoding': 'gzip' }) }).end(small ? zip : data);
+  }, () => res.writeHead(404).end('Not found'));
 }
 
 const phone = new PhoneDoor(serve, PORT + 1, process.env.PHONE_HOST ? async () => process.env.PHONE_HOST : undefined);

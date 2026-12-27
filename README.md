@@ -69,7 +69,8 @@ It only reads those folders, never writes to them, and sends nothing anywhere. T
 - `public/js/`: the vault. Rooms are 3D models built in code, and the characters are flat 2D sprites that walk around inside them.
   - `rooms.js`: where rooms are, what they mean and where people can stand.
   - `interiors.js`, `outside.js`: the 3D models. `build.js` and `props.js` have the building blocks, `sky.js` the time of day, `atlas.js` the textures and live screens.
-  - `bake.js`: works out each room's lighting once, when the page loads.
+  - `bake.js`: works out each room's lighting once, when the page loads, on several processor cores (`light.js` has the sums).
+  - `still.js`: keeps a picture of everything that stands still, so only people and moving parts are drawn each frame. `painter.js` draws the people beside the page.
   - `crew.js`: who goes to which room and how they walk there. `dweller.js` draws them.
   - `stage.js`: camera, drawing and clicks. `labels.js` places the speech bubbles, `column.js` stacks the rooms on a phone.
 - `public/vendor/three/`: [three.js](https://threejs.org) 0.187.0 (MIT licence), included so there is nothing to install.

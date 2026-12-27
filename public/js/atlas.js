@@ -112,7 +112,7 @@ export const atlas = make(sheet); atlas.anisotropy = 8;
 export const noise = new THREE.CanvasTexture(noiseCanvas); noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
 
 // ---- moving screens ----
-const L = 512, lc = document.createElement('canvas'); lc.width = lc.height = L; const l = lc.getContext('2d');
+const L = 512, lc = document.createElement('canvas'); lc.width = lc.height = L; const l = lc.getContext('2d', { willReadFrequently: true });
 export const liveTex = make(lc); liveTex.generateMipmaps = false; liveTex.minFilter = THREE.LinearFilter;
 const area = (x, y, w, h) => [(x + 2) / L, 1 - (y + h - 2) / L, (w - 4) / L, (h - 4) / L];
 const TERMS = { green: ['#7dffa0', '#07200f', 0, 0], amber: ['#ffcf6b', '#241503', 128, 0], cyan: ['#8ff2ff', '#04202a', 256, 0], pink: ['#ffb8e8', '#24091e', 384, 0] };
