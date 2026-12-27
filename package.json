@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "A Fallout Shelter-style vault that shows what your Claude, Codex and Gemini agents are doing, live.",
   "type": "module",
+  "license": "MIT",
   "private": true,
   "engines": { "node": ">=22.13" },
   "scripts": {

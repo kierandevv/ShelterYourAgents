@@ -1,71 +1,117 @@
 # Shelter Your Agents
 
-A Fallout Shelter-style vault that shows what your AI coding agents are doing, live. Every dweller is a real session on your computer. They walk to the room that matches their current job, ride the lift between floors, and nap when idle.
+Watch your AI coding agents live in an underground vault, in the style of Fallout Shelter.
 
-## Run it
+![The vault, with agents at work in different rooms](docs/vault.jpg)
 
-Needs [Node.js](https://nodejs.org) 22.13 or newer. There is nothing to install.
+Every dweller is a real Claude, Codex or Gemini session on your computer. They walk to the room that matches what they are doing, ride the lift between floors, and nap when they have nothing to do.
 
-```
-npm start
-```
+## Set it up
 
-Then open http://localhost:4111. To see a full vault with made-up agents, open http://localhost:4111/?demo.
+1. Install [Node.js](https://nodejs.org) 22.13 or newer.
+2. Get the code. Either press **Code > Download ZIP** at the top of this page and unpack it, or run:
 
-## See it on your phone
+   ```
+   git clone https://github.com/kierandevv/ShelterYourAgents.git
+   ```
 
-Press **Phone** in the vault on your computer, turn on phone access and scan the code. The phone must be on the same Wi-Fi. Windows may ask whether Node.js can use your network; allow it for private networks.
+3. Open a terminal in the `ShelterYourAgents` folder and start it:
 
-The phone shows the same vault as the computer: drag to move around, pinch to zoom.
+   ```
+   npm start
+   ```
 
-Phone access is off until you turn it on, and off again when you turn it off or close the vault. Each time it gets a new code, and nobody gets in without it. A phone can only look. The connection is not encrypted, so use it on Wi-Fi you trust.
+4. Open **http://localhost:4111**
 
-## Who lives here
+That's it: no other installs, no account and no keys. Your agents from the last 7 days show up by themselves. Press `Ctrl+C` in the terminal to stop.
 
-| Suit | Agent | Where the activity comes from |
-| --- | --- | --- |
-| Orange | Claude (Claude Code, terminal or desktop) | `~/.claude` |
-| White | Codex (terminal or desktop) | `~/.codex` |
-| Blue | Gemini (inside Google Antigravity) | `~/.gemini/antigravity` |
+No agents yet? See a full vault with made-up ones at http://localhost:4111/?demo
 
-A dweller in a hard hat is a helper started by another agent. The separate Gemini CLI is not supported yet.
+It is built and tested on Windows. Mac and Linux have not been tried.
 
-## Rooms
+## Look around
 
-| Room | Meaning |
+Drag to move and scroll to zoom. Click a dweller to see its model, project, plan and recent activity, or click a room to see who is in it.
+
+| Button | What it shows |
 | --- | --- |
-| Overseer's office | Needs you: a question, a plan or a permission |
-| Think tank | Thinking for more than a few seconds |
+| **Agents** | Everyone, grouped by who needs you, who is working and who is resting. You can search. |
+| **Today** | What each agent did since midnight: time worked, files edited, commands run |
+| **Log** | Everything that happens, as it happens |
+| **Rooms** | What each room means |
+| **Alerts** | Turn on a notification or a sound for when an agent needs you or finishes. The page must stay open. |
+| **Phone** | Turn on phone access |
+
+### Who is who
+
+| Suit | Agent |
+| --- | --- |
+| Orange | Claude Code, in the terminal or the desktop app |
+| White | Codex, in the terminal or the desktop app |
+| Blue | Gemini inside Google Antigravity. The separate Gemini CLI does not work yet. |
+
+A hard hat means a helper that was started by another agent.
+
+### The rooms
+
+| Room | What the agent is doing |
+| --- | --- |
+| Overseer's office | Waiting for you: a question, a plan or a permission |
+| Think tank | Thinking |
 | Code workshop | Writing or changing files |
-| Mission control | Planning, connected tools, handing out work |
+| Mission control | Planning, using connected tools or handing out work |
 | Archives | Reading and searching files |
 | Radio room | Searching the web or using a browser |
-| Testing chamber | Tests, checks and safety reviews |
+| Testing chamber | Running tests and checks |
 | Command reactor | Running commands |
-| Cafe and quarters | Idle; asleep after 30 minutes |
+| Cafe and quarters | Taking a break; asleep after 30 minutes |
 
-Click a dweller for its model, project, plan and recent activity. Click a room to see who is in it. Drag to move and scroll to zoom. The light outside follows your clock.
+## On your phone
 
-- **Agents**: everyone, grouped by Needs you, Working and Resting. Search by title, project, provider or current action.
-- **Today**: what each agent did since midnight: how long it worked, turns finished, files edited, commands run and which projects it touched. Only time inside a turn counts, not the gaps between turns.
-- **Alerts**: a desktop notification, a short sound, or both, when an agent needs you or finishes. Both are off until you turn them on, and the vault page must stay open. Notifications do not work on a phone, but sound can.
+<p>
+  <img src="docs/phone.jpg" width="260" alt="The whole vault on a phone">
+  <img src="docs/phone-room.jpg" width="260" alt="Zoomed in on a few rooms on a phone">
+</p>
+
+1. Connect your phone to the same Wi-Fi as your computer.
+2. Press **Phone** in the vault on your computer and turn on phone access. If Windows asks, allow Node.js on private networks.
+3. Scan the code with your phone.
+
+Drag to move and pinch to zoom. A phone can only look, never change anything. Access turns off when you close the vault, and you get a new code each time.
 
 ## Privacy
 
-It only reads those folders, never writes to them, and sends nothing anywhere. The page is served to this computer only, unless you turn on phone access. Common kinds of passwords and keys are masked, but prompts and commands are shown as they are, so check before sharing a screenshot.
+- Everything stays on your computer. The vault only reads the session files your agents already keep (`~/.claude`, `~/.codex` and `~/.gemini/antigravity`), and never changes them.
+- Only your computer can open the page, unless you turn on phone access. That connection is not encrypted, so use it on Wi-Fi you trust.
+- Common kinds of passwords and keys are hidden, but prompts and commands are shown as they are. Check before you share a screenshot.
+
+## If something goes wrong
+
+- **"Port 4111 is taken"**: the vault is probably already running in another terminal. Open http://localhost:4111, or stop the other one first.
+- **The vault is empty**: it only shows sessions from the last 7 days. Start an agent and it will walk in.
+- **The phone cannot connect**: check that both are on the same Wi-Fi. If you use a VPN, set `PHONE_HOST` as shown below.
 
 ## Settings
 
-- `PORT`: another port instead of 4111
-- `PHONE_HOST`: this computer's Wi-Fi address, if a VPN makes the phone link use the wrong one
-- `VAULT_DAYS`: how many days back to look for sessions (default 7)
+All optional. Set them as environment variables before `npm start`.
 
-## How it fits together
+| Setting | What it does |
+| --- | --- |
+| `PORT` | Use another port instead of 4111 |
+| `VAULT_DAYS` | How many days back to look for sessions (normally 7) |
+| `PHONE_HOST` | Your computer's Wi-Fi address, if a VPN makes the phone link use the wrong one |
+
+For example, in PowerShell: `$env:PORT = 5000; npm start`
+
+<details>
+<summary><b>For developers: how it fits together</b></summary>
+
+The server is plain Node.js and the page is plain JavaScript, with nothing to build. `npm test` runs the tests.
 
 - `server/sources/`: one reader per agent. To add another agent, write a class with `discover(since)`, `poll(now)` and `items`, and list it in `server/vault.js`.
-- `server/recap.js`: adds up what each agent did today.
-- `server/phone.js`: the optional link for a phone, with its secret code.
 - `server/classify.js`: decides which room an action belongs to.
+- `server/recap.js`: adds up what each agent did today.
+- `server/phone.js`: the link for a phone, with its secret code.
 - `public/js/`: the vault. Rooms are 3D models built in code, and the characters are flat 2D sprites that walk around inside them.
   - `rooms.js`: where rooms are, what they mean and where people can stand.
   - `interiors.js`, `outside.js`: the 3D models. `build.js` and `props.js` have the building blocks, `sky.js` the time of day, `atlas.js` the textures and live screens.
@@ -73,8 +119,12 @@ It only reads those folders, never writes to them, and sends nothing anywhere. T
   - `still.js`: keeps a picture of everything that stands still, so only people and moving parts are drawn each frame. `painter.js` draws the people beside the page.
   - `crew.js`: who goes to which room and how they walk there. `dweller.js` draws them.
   - `stage.js`: camera, drawing and clicks. `labels.js` places the speech bubbles.
-- `public/vendor/three/`: [three.js](https://threejs.org) 0.187.0 (MIT licence), included so there is nothing to install.
+- `public/vendor/three/`: a copy of [three.js](https://threejs.org) 0.187.0.
 
-`npm test` runs the tests.
+</details>
+
+## Licence
+
+[MIT](LICENSE). three.js is also MIT, with [its own licence file](public/vendor/three/LICENSE).
 
 This is a fan project, not connected to Bethesda. All artwork is original.
