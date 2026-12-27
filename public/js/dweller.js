@@ -153,7 +153,7 @@ function head(c, L, T, o = {}) {
   if (o.asleep) mark(c, INK, 6, [28, -524], [42, -518, 56, -526]);
   else if (o.pose === 'think') { mark(c, INK, 7, [24, -520], [44, -528, 62, -524]); }
   else {
-    const open = o.pose === 'cheer' || o.pose === 'wave' ? 14 : 0, w = L.woman, a = w ? 22 : 1, b = w ? 70 : 84, m = w ? path([a, -531], [46, -522, b, -531], [64, -503 + open, 45, -503 + open], [28, -503 + open, a, -531]) : path([a, -533], [44, -517, b, -532], [76, -500 + open, 44, -500 + open], [14, -501 + open, a, -533]);
+    const open = o.pose === 'cheer' || o.pose === 'wave' || o.pose === 'joy' ? 14 : o.say || 0, w = L.woman, a = w ? 22 : 1, b = w ? 70 : 84, m = w ? path([a, -531], [46, -522, b, -531], [64, -503 + open, 45, -503 + open], [28, -503 + open, a, -531]) : path([a, -533], [44, -517, b, -532], [76, -500 + open, 44, -500 + open], [14, -501 + open, a, -533]);
     if (L.woman) { c.strokeStyle = INK; c.lineWidth = 16; c.lineJoin = 'round'; c.stroke(m); c.strokeStyle = '#b3223f'; c.lineWidth = 9; c.stroke(m); c.fillStyle = '#fff'; c.fill(m); }
     else { fill(c, m, '#fff', 6.5); mark(c, INK, 6, [a - 6, -540], [a - 4, -532, a + 4, -530]); mark(c, INK, 6, [b - 3, -529], [b + 5, -531, b + 6, -540]); }
     if (open) inside(c, m, () => { c.fillStyle = '#7a1f1f'; c.fillRect(0, -509, 100, 40); c.fillStyle = '#d9636a'; c.beginPath(); c.ellipse(46, -478, 20, 10, 0, 0, TAU); c.fill(); });
@@ -168,6 +168,7 @@ function head(c, L, T, o = {}) {
 /**
  * Draws one dweller, feet at 0,0 and facing right.
  * pose: walk stand sit sittype type think read work wave sleep cheer
+ *       joy talk listen sittalk sitlisten: look.cue = { age, left } holds seconds into and to go of the gesture
  */
 export const STRIDE = 10.5;   // steps keep pace with the walking speed in crew.js
 export function drawDweller(c, { provider, look: L, pose, t, helper }) {
@@ -179,8 +180,11 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
     const q = path([-120, 0], [-134, -90 - b, -60, -122 - b], [60, -140 - b, 190, -112 - b], [300, -110, 330, -66], [344, -20, 336, 0]); fill(c, q, suit); inside(c, q, () => { c.fillStyle = 'rgba(0,0,0,.17)'; c.fillRect(-140, -44, 500, 60); mark(c, P.trim, 24, [-78, -120], [-104, -60, -88, 6]); mark(c, 'rgba(0,0,0,.35)', 5, [60, -108], [90, -70, 80, -30]); mark(c, 'rgba(0,0,0,.35)', 5, [200, -96], [220, -60, 206, -26]); }); c.restore(); return;
   }
   if (helper) c.scale(0.8, 0.8);
-  const sit = pose === 'sit' || pose === 'sittype', typing = pose === 'type' || pose === 'sittype', walk = pose === 'walk', th = T * STRIDE;
-  const breathe = Math.sin(T * 2.1) * 2.5, drop = sit ? 136 : walk ? 19 - Math.abs(Math.sin(th)) * 13 : 3;
+  const sit = pose.startsWith('sit'), typing = pose === 'type' || pose === 'sittype', walk = pose === 'walk', th = T * STRIDE;
+  const cue = L.cue || { age: 9, left: 9 }, talk = pose.endsWith('talk'), listen = pose.endsWith('listen'), joy = pose === 'joy', soft = (v) => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); }, ease = soft(Math.min(cue.age, cue.left) / 0.3);
+  const beat = joy ? (cue.age / 0.52) % 1 : 0, hop = joy && cue.age < 1.56 ? Math.max(0, Math.sin((beat - 0.28) / 0.62 * Math.PI)) * (beat > 0.28 && beat < 0.9) : 0, bend = joy && cue.age < 1.7 && !hop ? 15 * Math.sin((beat < 0.28 ? beat / 0.28 : (1 - beat) / 0.1 * 0.5) * Math.PI) : 0, air = hop * 46;   // crouch, jump, land
+  const say = talk ? ease * Math.max(0, Math.sin(T * 13) * 0.6 + Math.sin(T * 7.3) * 0.5) * 15 : 0, nod = listen ? ease * Math.max(0, Math.sin(cue.age * 7)) * (cue.age % 1.9 < 0.9 ? 0.09 : 0) : 0;
+  const breathe = Math.sin(T * 2.1) * 2.5, drop = sit ? 136 : walk ? 19 - Math.abs(Math.sin(th)) * 13 : 3 + bend - air;
   const boot = L.gear === 'pack' ? '#5b3a29' : '#4a2a26', nearHip = [-10, -282 + drop], farHip = [44, -282 + drop], slim = L.woman;
   const step = (a) => { const s = Math.sin(a), k = -Math.cos(a); return { p: [18 + k * 98, -24 - Math.max(0, s) * 46], r: s > 0 ? 0.62 * Math.max(0, -k) * Math.min(1, s * 3) - 0.28 * Math.max(0, k) : k < -0.55 ? (-0.55 - k) * 0.7 : 0 }; };
 
@@ -195,7 +199,10 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
   else if (pose === 'work') { const k = Math.max(0, Math.sin(T * 7)); n = [118 - k * 20, -330 - k * 130]; f = [140, -318]; nb = fb = 1; near.fist = far.fist = true; }
   else if (pose === 'wave') { const k = Math.sin(T * 9); f = [176 + k * 12, -584]; fb = 1; far.turn = Math.PI + 0.1 + k * 0.32; far.flip = true; }
   else if (pose === 'cheer') { const k = Math.sin(T * 9) * 10; n = [-150 + k, -588]; f = [172 - k, -588]; nb = -1; fb = 1; near.turn = Math.PI - 0.2; far.turn = Math.PI + 0.2; near.wrist = false; }
+  else if (joy) { const k = Math.sin(cue.age * 12) * 12, u = (a, b) => a + (b - a) * ease; n = [u(-88, -148 + k), u(-250, -588 - hop * 14)]; f = [u(126, 170 - k), u(-248, -588 - hop * 14)]; nb = -1; fb = 1 - 2 * (1 - ease); if (ease > 0.5) { near.turn = Math.PI - 0.2; far.turn = Math.PI + 0.2; near.wrist = false; } }
   else if (sit) { n = [64, -318]; f = [118, -322]; nb = fb = 1; }
+  if (talk) { const g = ease, w = Math.sin(T * 4.6), v = Math.sin(T * 2.9 + 1), to = [116 + w * 16, -392 + v * 26 - Math.abs(w) * 10], u = (a, b) => a + (b - a) * g; n = [u(n[0], to[0]), u(n[1], to[1])]; nb = u(nb, 1); }
+  else if (listen && !sit) { const u = (a, b) => a + (b - a) * ease; n = [u(-88, 66), u(-250, -326 + breathe)]; f = [u(126, 116), u(-248, -330 + breathe)]; nb = fb = 1 - 2 * (1 - ease); }   // hands together, all ears
 
   const up = (fn) => { c.save(); c.translate(0, drop - breathe * 0.5); fn(); c.restore(); };
   up(() => {
@@ -204,13 +211,13 @@ export function drawDweller(c, { provider, look: L, pose, t, helper }) {
   });
   if (sit) { leg(c, farHip, [132, -24], 0, shade(suit, -0.12), boot, slim); leg(c, nearHip, [104, -24], 0, suit, boot, slim); }
   else if (walk) { const a = step(th + Math.PI), b = step(th); leg(c, farHip, [a.p[0] + 14, a.p[1]], a.r, shade(suit, -0.12), boot, slim); leg(c, nearHip, [b.p[0] - 8, b.p[1]], b.r, suit, boot, slim); }
-  else { leg(c, farHip, [66, -26], 0, shade(suit, -0.12), boot, slim); leg(c, nearHip, [-20, -22], 0, suit, boot, slim); }
+  else { leg(c, farHip, [66, -26 - air], hop * 0.35, shade(suit, -0.12), boot, slim); leg(c, nearHip, [-20, -22 - air], hop * 0.35, suit, boot, slim); }
 
   up(() => {
     torso(c, P, provider, L, coat); if (coat) coatFront(c, L);
     if (L.gear === 'pack' && !helper) for (const [x, y] of [[-24, 0], [80, 4]]) { mark(c, INK, 28, [x - 8, -474 + y], [x + 10, -420, x + 4, -350]); mark(c, '#8a5a34', 17, [x - 8, -474 + y], [x + 10, -420, x + 4, -350]); c.beginPath(); c.roundRect(x - 7, -400, 25, 17, 3); c.fillStyle = '#b8bfc1'; c.fill(); ink(c, 5); }
-    const rot = (pose === 'think' ? -0.04 : typing ? 0.06 : pose === 'read' ? 0.12 : 0) + Math.sin(walk ? th * 2 : T * 1.1) * 0.02;
-    head(c, L, T, { rot, pose, typing, helper }); if (L.gear === 'scarf' && !helper) scarf(c);
+    const rot = (pose === 'think' ? -0.04 : typing ? 0.06 : pose === 'read' ? 0.12 : talk ? ease * Math.sin(T * 3.4) * 0.045 : joy ? -0.05 * ease : nod) + Math.sin(walk ? th * 2 : T * 1.1) * 0.02;
+    head(c, L, T, { rot, pose, typing, helper, say }); if (L.gear === 'scarf' && !helper) scarf(c);
     if (pose === 'read') { c.save(); c.translate(150, -392); c.rotate(-0.14 + Math.sin(T * 1.3) * 0.03); fill(c, path([-46, -62], [46, -62], [46, 58], [-46, 58]), '#8a5a34'); fill(c, path([-37, -52], [38, -52], [38, 48], [-37, 48]), '#f1e7c8', 5); c.fillStyle = '#9aa3a6'; c.beginPath(); c.roundRect(-18, -74, 36, 20, 5); c.fill(); ink(c, 5); for (let i = 0; i < 5; i++) mark(c, '#83795f', 5, [-26, -36 + i * 17], [i % 2 ? 14 : 26, -36 + i * 17]); c.restore(); }
     arm(c, S1, n, -nb, near);
     if (pose === 'work') { const k = Math.max(0, Math.sin(T * 7)), { e } = joint(S1, n, 104, 100, -nb); c.save(); c.translate(e[0] + 20, e[1] + 8); c.rotate(-0.25 - k * 0.9); mark(c, INK, 25, [-22, 0], [96, 0]); mark(c, '#a5713f', 13, [-22, 0], [96, 0]); fill(c, path([78, -46], [116, -46], [118, 40], [78, 40]), '#98a3a8'); fill(c, path([-16, -21], [22, -21], [24, 21], [-16, 21]), skin, 7); c.restore(); }
