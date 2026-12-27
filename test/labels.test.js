@@ -44,6 +44,15 @@ test('the fitted vault is clear of the corner card', () => {
     assert.ok(y(B.y) >= cy || x(B.x) >= cx || (x(B.notch.x) >= cx && y(B.notch.y) >= cy), at); assert.ok(y(B.y + B.h) <= vh - 49, at); if (vw > 860) assert.ok(x(B.x) >= -1 && x(B.x + B.w) <= vw - r + 1, at); assert.ok(c.z >= 0.5, at);
   }
 });
+test('on a phone the whole vault fits between the cards and the buttons', () => {
+  for (const [vw, vh, p] of [[360, 780, { l: 4, r: 4, t: 74, b: 62 }], [360, 780, { l: 4, r: 4, t: 74, b: 484 }], [780, 360, { l: 4, r: 429, t: 70, b: 62 }]]) {
+    const c = frame(B, vw, vh, p, null, true), x = (v) => (v - c.x) * c.z, y = (v) => (v - c.y) * c.z;
+    assert.ok(x(B.x) >= p.l - 1e-6 && x(B.x + B.w) <= vw - p.r + 1e-6 && y(B.y) >= p.t - 1e-6 && y(B.y + B.h) <= vh - p.b + 1e-6, `${vw}x${vh}`);
+  }
+});
+test('seen from far away a bubble is only an icon, also when it was large before', () => {
+  const a = man('a', 600, 500), w = { signs: [], faces: [], view }, big = layout([a], w), far = layout([{ ...a, least: DOT }], w, big.mem, 0.1, 0.016); assert.equal(big.labels[0].mode, FULL); assert.equal(far.labels[0].mode, DOT);
+});
 test('without a card, or without room for it, the vault fits as before', () => {
   const c = frame(B, 1280, 764, pad(0), null); assert.ok(Math.abs(c.z - 650 / 866) < 1e-9); assert.deepEqual(frame(B, 1280, 764, pad(0), { x: 0, y: 0, w: 900, h: 700 }), c);
 });

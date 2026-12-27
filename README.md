@@ -16,7 +16,7 @@ Then open http://localhost:4111. To see a full vault with made-up agents, open h
 
 Press **Phone** in the vault on your computer, turn on phone access and scan the code. The phone must be on the same Wi-Fi. Windows may ask whether Node.js can use your network; allow it for private networks.
 
-On a phone the rooms are stacked in one column: swipe up and down, or pinch to zoom.
+The phone shows the same vault as the computer: drag to move around, pinch to zoom.
 
 Phone access is off until you turn it on, and off again when you turn it off or close the vault. Each time it gets a new code, and nobody gets in without it. A phone can only look. The connection is not encrypted, so use it on Wi-Fi you trust.
 
@@ -72,7 +72,7 @@ It only reads those folders, never writes to them, and sends nothing anywhere. T
   - `bake.js`: works out each room's lighting once, when the page loads, on several processor cores (`light.js` has the sums).
   - `still.js`: keeps a picture of everything that stands still, so only people and moving parts are drawn each frame. `painter.js` draws the people beside the page.
   - `crew.js`: who goes to which room and how they walk there. `dweller.js` draws them.
-  - `stage.js`: camera, drawing and clicks. `labels.js` places the speech bubbles, `column.js` stacks the rooms on a phone.
+  - `stage.js`: camera, drawing and clicks. `labels.js` places the speech bubbles.
 - `public/vendor/three/`: [three.js](https://threejs.org) 0.187.0 (MIT licence), included so there is nothing to install.
 
 `npm test` runs the tests.

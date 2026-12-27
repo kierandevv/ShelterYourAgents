@@ -11,7 +11,6 @@ import { Crew } from './crew.js';
 import { badge, PROVIDERS } from './dweller.js';
 import { Painter, CARD } from './painter.js';
 import { layout, frame, FULL, SHORT, DOT } from './labels.js';
-import { column, bandOf, viewOf } from './column.js';
 
 const BOUNDS = { x: -34, y: -26, w: 1198, h: 5 * PITCH + 26, notch: { x: 140, y: 152 } }, FOV = 46, TAN = Math.tan((FOV * Math.PI) / 360);
 const EYE = 64;                        // each room is seen from this height above its floor…
@@ -49,7 +48,7 @@ export class Scene {
     this.over = document.createElement('canvas'); this.over.id = 'labels'; canvas.after(this.over); this.c = this.over.getContext('2d');
     this.gl.autoClear = false; this.scene = new THREE.Scene(); this.still = new Still(this.gl); this.painter = new Painter(); canvas.addEventListener('webglcontextrestored', () => this.still.drop());
     this.eye = new THREE.PerspectiveCamera(FOV, 1, 20, 9000);
-    this.cam = { x: 0, y: 0, z: 1 }; this.fitted = true; this.sel = null; this.hover = null; this.t = 0; this.onPick = onPick; this.onHover = onHover; this.pad = { t: 64, r: 0, b: 50, l: 0 }; this.v = this.cam;   // v: the view being drawn, which on a phone is one room at a time
+    this.cam = { x: 0, y: 0, z: 1 }; this.fitted = true; this.sel = null; this.hover = null; this.t = 0; this.onPick = onPick; this.onHover = onHover; this.pad = { t: 64, r: 0, b: 50, l: 0 }; this.v = this.cam;   // v: the view being drawn
     this.crew = new Crew(calm); this.people = this.crew.people; this.cards = new Map(); this.cabins = []; this.cuts = new Map(); this.labels = [];
     this.build(); this.input(); new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
     const top = document.getElementById('top'), seen = new ResizeObserver(() => this.corner()); if (top) for (const e of [top, ...top.children]) seen.observe(e);   // the cards along the top
@@ -103,48 +102,55 @@ export class Scene {
   resize() {
     this.dpr = Math.min(2, devicePixelRatio || 1); this.vw = Math.max(1, this.cv.clientWidth); this.vh = Math.max(1, this.cv.clientHeight);
     this.fine = this.dpr * (this.quality ||= 1); this.gl.setPixelRatio(this.fine); this.gl.setSize(this.vw, this.vh, false); this.over.width = this.vw * this.dpr; this.over.height = this.vh * this.dpr; this.eye.aspect = this.vw / this.vh; this.eye.updateProjectionMatrix();
-    const tall = this.vw <= 720 || this.vh <= 480, turned = tall !== !!this.tall; this.tall = tall && column(this.vw); if (!tall) { this.pad.t = 64; this.pad.b = 50; } if (this.fitted || turned) this.fit(); else { this.measure(); this.clamp(); }
+    const small = this.vw <= 720 || this.vh <= 480, turned = small !== !!this.small; this.small = small; if (!small) { this.pad.t = 64; this.pad.b = 50; } if (this.fitted || turned) this.fit(); else { this.measure(); this.clamp(); }
   }
   fit() { this.glide = null; this.measure(); this.kept = this.blocks[0]; this.cam = this.framed(); this.fitted = true; this.slide = 0; }
-  framed() { return this.tall ? { x: 0, y: -this.pad.t, z: 1 } : frame(BOUNDS, this.vw, this.vh, this.pad, this.vw > 560 && this.kept); }
+  // On a phone the whole vault, in what the cards, the buttons and an open panel leave free.
+  free() { const side = this.open && this.vh <= 480; return { l: 4, r: side ? this.vw * 0.55 : 4, t: this.pad.t, b: this.open && !side ? this.vh * 0.62 : this.pad.b }; }
+  framed() { return this.small ? frame(BOUNDS, this.vw, this.vh, this.free(), null, true) : frame(BOUNDS, this.vw, this.vh, this.pad, this.vw > 560 && this.kept); }
   // Where the page's own cards are now, the one in the top left corner first.
-  measure() { const b = this.cv.getBoundingClientRect(), box = (e) => { const q = e?.getBoundingClientRect(); return { x: q ? q.left - b.left : 0, y: q ? q.top - b.top : 0, w: q?.width || 0, h: q?.height || 0 }; }; this.blocks = [box(document.querySelector('#top .left')), ...[...document.querySelectorAll('#top > :not(.left)')].map(box)]; if (this.tall) this.edges(); }
-  // Phones: the rooms run between the cards at the top and the buttons at the bottom.
+  measure() { const b = this.cv.getBoundingClientRect(), box = (e) => { const q = e?.getBoundingClientRect(); return { x: q ? q.left - b.left : 0, y: q ? q.top - b.top : 0, w: q?.width || 0, h: q?.height || 0 }; }; this.blocks = [box(document.querySelector('#top .left')), ...[...document.querySelectorAll('#top > :not(.left)')].map(box)]; if (this.small) this.edges(); }
+  // Phones: the vault sits between the cards at the top and the buttons at the bottom.
   edges() { const [a, ...rest] = this.blocks, nav = rest.find((q) => q.h && q.y > this.vh / 2); this.pad.t = a.h ? a.y + a.h + 6 : 8; this.pad.b = nav ? this.vh - nav.y + 6 : 8; }
-  sheet(open) { if (this.open === open) return; this.open = open; if (this.tall && !open) this.glideTo(this.clamped({ ...this.cam })); }
+  sheet(open) { if (this.open === open) return; this.open = open; if (this.small) this.glideTo(this.fitted ? this.framed() : this.clamped({ ...this.cam })); }
   glideTo(to) { this.slide = 0; if (this.t < 1 || calm.matches) { this.cam = to; this.glide = null; } else this.glide = { from: { ...this.cam }, to, t: this.t }; }
-  coast(dt) { if (!this.slide || this.held) return; if (!this.tall || calm.matches || Math.abs(this.slide) < 12) { this.slide = 0; return; } const y = this.cam.y -= (this.slide * dt) / this.cam.z; this.slide *= Math.exp(-3.2 * dt); this.clamp(); if (this.cam.y !== y) this.slide = 0; }
+  coast(dt) {   // on a phone the view glides on after a swipe
+    if (!this.slide || this.held) return; const s = this.slide; if (!this.small || calm.matches || Math.hypot(...s) < 12) { this.slide = 0; return; }
+    const k = Math.exp(-3.2 * dt), far = (1 - k) / 3.2 / this.cam.z; this.cam.x -= s[0] * far; this.cam.y -= s[1] * far; s[0] *= k; s[1] *= k; this.clamp();
+  }
   // That card comes, goes and changes height with the news. Make room when it grows, but keep the room when it shrinks, so the view rests.
   corner() {
-    this.measure(); if (this.tall) { if (this.fitted) this.glideTo(this.framed()); return; }
+    this.measure(); if (this.small) { if (this.fitted) this.glideTo(this.framed()); return; }
     const n = this.blocks[0], c = this.kept; if (!this.fitted || (c && n.x + n.w <= c.x + c.w + 1 && n.y + n.h <= c.y + c.h + 1)) return;
     this.kept = c ? { ...n, w: Math.max(n.x + n.w, c.x + c.w) - n.x, h: Math.max(n.y + n.h, c.y + c.h) - n.y } : n; this.glideTo(this.framed());
   }
-  zoom(k, sx = this.vw / 2, sy = this.vh / 2) { const c = this.cam, z = this.tall ? Math.max(1, Math.min(4, c.z * k)) : Math.max(0.35, Math.min(5, c.z * k)); c.x += sx / c.z - sx / z; c.y += sy / c.z - sy / z; c.z = z; this.fitted = false; this.glide = null; this.clamp(); }
+  distant() { return this.small && this.cam.z < 0.5; }   // a phone showing most of the vault: names are tiny and bubbles are icons
+  zoom(k, sx = this.vw / 2, sy = this.vh / 2) { const c = this.cam, z = Math.max(this.small ? Math.min(0.35, this.framed().z) : 0.35, Math.min(5, c.z * k)); c.x += sx / c.z - sx / z; c.y += sy / c.z - sy / z; c.z = z; this.fitted = false; this.glide = null; this.clamp(); }
   clamp() { this.clamped(this.cam); }
   clamped(c) {
     const w = this.vw / c.z, h = this.vh / c.z, q = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
-    if (this.tall) { const T = this.pad.t / c.z, D = (this.open ? this.vh * 0.62 : this.pad.b) / c.z; c.x = q(c.x, 0, this.vw - w); c.y = Math.max(-T, Math.min(c.y, this.tall.h + D - h)); return c; }
+    if (this.small) { const f = this.free(), T = f.t / c.z, D = f.b / c.z, R = f.r / c.z; c.x = q(c.x, -160, 1290 + R - w); c.y = q(c.y, -330 - T, 1144 + D - h); return c; }
     c.x = q(c.x, -420, 1550 - w); c.y = q(c.y, -330, 1010 - h); return c;
   }
   focus(id) {
     const p = this.people.get(id); if (!p) return;
-    if (this.tall) { const b = this.tall.bands.find((q) => q.id === p.room) || bandOf(this.tall, p); if (b) { this.open = true; this.fitted = false; this.glideTo(this.clamped({ x: 0, y: b.top - this.pad.t, z: 1 })); } return; }
+    if (this.small) { this.open = true; this.fitted = false; const f = this.free(), z = Math.max(0.8, this.cam.z); this.glideTo(this.clamped({ x: p.x - (f.l + this.vw - f.r) / 2 / z, y: p.y - 45 - (f.t + this.vh - f.b) / 2 / z, z })); return; }
     if (this.fitted) return; const c = this.cam; c.x = p.x - (this.vw - this.pad.r) / 2 / c.z; c.y = p.y - this.vh / 2 / c.z; this.clamp();
   }
   input() {
-    const cv = this.cv, ptr = new Map(); let moved = 0, pinch = 0, when = 0; const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); if (this.tall && !e.ctrlKey) { this.cam.y += e.deltaY / this.cam.z; this.fitted = false; this.glide = null; this.clamp(); return; } this.zoom(Math.exp(-e.deltaY * 0.0014), ...at(e)); }, { passive: false });
-    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, at(e)); moved = 0; pinch = 0; this.held = true; this.slide = 0; when = e.timeStamp; });
+    const cv = this.cv, ptr = new Map(); let moved = 0, pinch = null, trail = [];   // trail: where the finger was in the last tenth of a second
+    const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0014), ...at(e)); }, { passive: false });
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, at(e)); moved = ptr.size > 1 ? 99 : 0; pinch = null; this.held = true; this.slide = 0; trail = [[e.timeStamp, ...at(e)]]; });
     cv.addEventListener('pointermove', (e) => {
       const p = at(e), o = ptr.get(e.pointerId);
       if (!o) { const h = this.hit(...p); if (h?.id !== this.hover?.id || h?.type !== this.hover?.type) { this.hover = h; cv.style.cursor = h ? 'pointer' : 'grab'; this.onHover?.(h); } return; }
       moved += Math.hypot(p[0] - o[0], p[1] - o[1]); ptr.set(e.pointerId, p);
-      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; this.slide = 0; return; }
-      if (this.tall && e.timeStamp > when) { this.slide = this.slide * 0.6 + ((p[1] - o[1]) / (e.timeStamp - when)) * 400; when = e.timeStamp; }
+      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (pinch) { this.cam.x -= (x - pinch.x) / this.cam.z; this.cam.y -= (y - pinch.y) / this.cam.z; this.zoom(d / pinch.d, x, y); } pinch = { d, x, y }; trail = [[e.timeStamp, ...p]]; return; }   // two fingers move and zoom at once
+      trail.push([e.timeStamp, ...p]); while (e.timeStamp - trail[0][0] > 100) trail.shift();
       if (moved > 5) { this.cam.x -= (p[0] - o[0]) / this.cam.z; this.cam.y -= (p[1] - o[1]) / this.cam.z; this.fitted = false; this.glide = null; this.clamp(); }
     });
-    const up = (e) => { if (e.timeStamp - when > 90) this.slide = 0; if (this.held && ptr.size <= 1) this.held = false; if (ptr.delete(e.pointerId) && e.type === 'pointerup' && moved <= 5) this.onPick(this.hit(...at(e))); };
+    const up = (e) => { if (pinch && this.small) { const f = this.framed(); if (this.cam.z < f.z * 1.05) { this.fitted = true; this.glideTo(f); } } if (this.small && !pinch && moved > 5 && ptr.size === 1) { const [a, b] = [trail[0], trail.at(-1)], ms = b[0] - a[0]; if (ms > 8 && e.timeStamp - b[0] < 90) this.slide = [((b[1] - a[1]) / ms) * 1000, ((b[2] - a[2]) / ms) * 1000]; } pinch = null; if (this.held && ptr.size <= 1) this.held = false; if (ptr.delete(e.pointerId) && e.type === 'pointerup' && moved <= 5) this.onPick(this.hit(...at(e))); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { this.hover = null; });
   }
   hit(sx, sy) {
@@ -153,7 +159,6 @@ export class Scene {
     let best = null, bd = 1e9;
     for (const p of this.people.values()) { const a = this.spot(p, 0), lie = p.pose === 'sleep', dx = Math.abs(sx - a.x) / a.k, dy = (a.y - sy) / a.k; if (dx < (lie ? 34 : 17) && dy > -6 && dy < (lie ? 26 : 80) && dx + p.z * 0.1 < bd) { bd = dx + p.z * 0.1; best = p; } }
     if (best) return { type: 'agent', id: best.id };
-    if (this.tall) { const y = this.cam.y + sy / this.cam.z, b = this.tall.bands.find((q) => y > q.top && y < q.top + q.h); return b ? { type: 'room', id: b.id } : null; }
     const x = this.cam.x + sx / this.cam.z, y = this.cam.y + sy / this.cam.z, r = ROOMS.find((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + H); return r ? { type: 'room', id: r.id } : null;
   }
 
@@ -164,7 +169,6 @@ export class Scene {
     if (f === 0 && p.x < 205) { const k = ramp(p.x, 120, 200); cx = lerp(-60, cx, k); cy = lerp(GROUND + 96, cy, k); } return this.lean(cx, cy);
   }
   spot(p, up) {
-    if (this.tall) { const q = bandOf(this.tall, p); if (!q) return { x: -1e4, y: -1e4, k: 1 }; this.aim(viewOf(q, this.cam)); }
     const [a, b] = this.leanFor(p), e = this.eye.position, k = (e.z / (e.z + p.z)) * this.v.z; return { x: this.vw / 2 + (p.x + a * p.z - e.x) * k, y: this.vh / 2 - (-p.y + up + b * p.z - e.y) * k, k };
   }
   aim(c) { this.v = c; this.eye.position.set(c.x + this.vw / 2 / c.z, -(c.y + this.vh / 2 / c.z), this.vh / 2 / TAN / c.z); }
@@ -179,24 +183,19 @@ export class Scene {
     // Nearly everything stands still nearly all the time. While the view rests, that part comes from a picture taken once.
     const near = 1 - Math.exp(-dt * 3.7); for (const s of this.sets) { const on = busy[s.r.id] ? 1 : 0.5; s.lit = Math.abs(on - s.lit) < 0.004 ? on : s.lit + (on - s.lit) * near; }
     const c0 = this.cam, how = this.still.plan([c0.x, c0.y, c0.z, this.vw, this.vh, this.fine, this.outside.stamp, this.bright].join(), this.sets.map((s) => s.lit));
-    const e = this.eye.position, pass = (view, band, first = true, bare = false) => {
-      this.aim(view); this.eye.updateMatrixWorld(); this.scene.fog.near = e.z + 180; this.scene.fog.far = e.z + 1500; place(this.far, 0, 0, -60, GROUND + 96);
-      for (const o of this.land) { const s = o.userData.patch; o.visible = !bare && (!band || (band.sky && (!s || (s.center.x + s.radius > band.x && s.center.x - s.radius < band.x + band.w && s.center.y + s.radius > -band.y - band.h && s.center.y - s.radius < -band.y)))); } this.well.g.visible = !band;
-      for (const s of this.sets) if (!band || s.r.id === band.id) this.animate(s, t, busy[s.r.id] || 0, place); else s.g.visible = false;
-      if (!band) place(this.well.g, SHAFT.x, -H, SHAFT.x + SHAFT.w / 2, e.y); if (first) this.actors(t, band); this.gl.render(this.scene, this.eye);
-    }, { gl, tall, cam } = this;
-    const all = (cut, first) => {
-      if (!tall) { cut(0, 0, this.vw, this.vh); pass(cam, null, first); return; }   // on a phone: the same camera again and again, moved so that each room lands in its own strip
-      for (const b of tall.bands) { const y = (b.top - cam.y) * cam.z, h = b.h * cam.z; if (y + h < 0 || y > this.vh) continue; cut(0, this.vh - y - h, this.vw, h); pass(viewOf(b, cam), b, first); }
-    }, back = tall ? '#040505' : '#060d22';
-    if (how === 'take') this.still.paint(back, this.fine, this.eye, (cut) => all(cut, false));
+    const e = this.eye.position, { gl, cam } = this, back = '#060d22', pass = (first, bare = false) => {
+      this.aim(cam); this.eye.updateMatrixWorld(); this.scene.fog.near = e.z + 180; this.scene.fog.far = e.z + 1500; place(this.far, 0, 0, -60, GROUND + 96);
+      for (const o of this.land) o.visible = !bare; for (const s of this.sets) this.animate(s, t, busy[s.r.id] || 0, place);
+      place(this.well.g, SHAFT.x, -H, SHAFT.x + SHAFT.w / 2, e.y); if (first) this.actors(t); gl.render(this.scene, this.eye);
+    };
+    if (how === 'take') this.still.paint(back, this.fine, this.eye, (cut) => { cut(0, 0, this.vw, this.vh); pass(false); });
     else for (const i of this.still.dim) {   // only the opening of the room whose light is changing
-      const r = this.sets[i].r, band = tall ? tall.bands[i] : null, v = band ? viewOf(band, cam) : cam, x = Math.max(0, (r.x - v.x) * v.z), y = Math.max(0, (r.y - v.y) * v.z), X = Math.min(this.vw, (r.x + r.w - v.x) * v.z), Y = Math.min(this.vh, (r.y + H - v.y) * v.z); if (X - x < 1 || Y - y < 1) continue;
-      this.still.paint(back, this.fine, this.eye, (cut) => { cut(x, this.vh - Y, X - x, Y - y); pass(v, band, false, true); });
+      const r = this.sets[i].r, x = Math.max(0, (r.x - cam.x) * cam.z), y = Math.max(0, (r.y - cam.y) * cam.z), X = Math.min(this.vw, (r.x + r.w - cam.x) * cam.z), Y = Math.min(this.vh, (r.y + H - cam.y) * cam.z); if (X - x < 1 || Y - y < 1) continue;
+      this.still.paint(back, this.fine, this.eye, (cut) => { cut(x, this.vh - Y, X - x, Y - y); pass(false, true); });
     }
-    gl.setScissorTest(false); if (how === 'all') { gl.setClearColor(back); gl.clear(); this.eye.layers.enableAll(); } else { this.still.show(); this.eye.layers.set(0); }
-    gl.setScissorTest(!!tall); all((x, y, w, h) => gl.setScissor(x, y, w, h), true);
-    const o = this.c; o.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); o.clearRect(0, 0, this.vw, this.vh); this.plates(o); this.tags(o, dt); this.signs(o);
+    if (how === 'all') { gl.setClearColor(back); gl.clear(); this.eye.layers.enableAll(); } else { this.still.show(); this.eye.layers.set(0); }
+    pass(true);
+    const o = this.c; o.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); o.clearRect(0, 0, this.vw, this.vh); this.plates(o); if (this.distant()) { this.signs(o); this.tags(o, dt); } else { this.tags(o, dt); this.signs(o); }
   }
   animate(s, t, n, place) {
     const r = s.r, c = this.v; s.g.visible = r.x < c.x + this.vw / c.z && r.x + r.w > c.x && r.y < c.y + this.vh / c.z && r.y + H > c.y; if (!s.g.visible) return; place(s.g, r.x, -r.y - H, r.x + r.w / 2, -r.y - H + EYE); for (const m of s.mats) m.uniforms.uLit.value = s.lit;
@@ -215,10 +214,10 @@ export class Scene {
     const mesh = new THREE.Mesh(geo, mat), blob = new THREE.Mesh((this.blobGeo ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, fog: false })), glow = halo('#ffd98a', 62, 0.6); mesh.renderOrder = 3; blob.renderOrder = 2; glow.renderOrder = 1; blob.scale.set(44, 1, 17); this.scene.add(mesh, blob, glow);
     const k = { tex, mesh, blob, glow, at: -1, res: 0 }; this.cards.set(p.id, k); return k;
   }
-  actors(t, band) {
+  actors(t) {
     let lifts = 0;
     for (const p of this.people.values()) {
-      const k = this.cards.get(p.id) || this.card(p), v = this.v, here = band ? bandOf(this.tall, p) === band : p.x > v.x - 70 && p.x < v.x + this.vw / v.z + 70 && p.y > v.y - 20 && p.y < v.y + this.vh / v.z + 110; k.mesh.visible = here; if (!here) { k.blob.visible = k.glow.visible = false; continue; } const [a, b] = this.leanFor(p), x = p.x + a * p.z, y = -p.y + b * p.z, lie = p.pose === 'sleep';
+      const k = this.cards.get(p.id) || this.card(p), v = this.v, here = p.x > v.x - 70 && p.x < v.x + this.vw / v.z + 70 && p.y > v.y - 20 && p.y < v.y + this.vh / v.z + 110; k.mesh.visible = here; if (!here) { k.blob.visible = k.glow.visible = false; continue; } const [a, b] = this.leanFor(p), x = p.x + a * p.z, y = -p.y + b * p.z, lie = p.pose === 'sleep';
       k.mesh.position.set(x, y, -p.z); k.mesh.scale.x = p.d < 0 && !lie ? -1 : 1; k.blob.visible = !lie; k.blob.position.set(x, y + 0.5, -p.z - 1); k.glow.visible = p.id === this.sel || (this.hover?.type === 'agent' && this.hover.id === p.id); k.glow.position.set(x, y + 38, -p.z - 6);
       // take on the light of the room
       const s = p.lift || (p.x > SHAFT.x && p.x < SHAFT.x + SHAFT.w) ? null : this.sets.find((q) => p.x >= q.r.x && p.x <= q.r.x + q.r.w && Math.abs(p.y - q.r.y - H + (p.spot?.up || 0) * 0) < PITCH - 8 && p.y <= q.r.y + H + 1 && p.y > q.r.y); let L = [1, 0.92, 0.8];
@@ -241,8 +240,8 @@ export class Scene {
 
   // ---- writing on top ----
   plates(c) {   // where the room names go; the bubbles keep clear of them
-    const px = this.px = this.tall ? 14 : Math.max(11, Math.min(17, 13.5 * this.cam.z)); c.font = font(px);
-    this.boards = ROOMS.map((r) => { const cam = this.tall ? viewOf(this.tall.bands.find((b) => b.id === r.id), this.cam) : this.cam; return { r, long: r.w * cam.z, high: H * cam.z, x: (r.x - cam.x) * cam.z - 2, y: (r.y - cam.y) * cam.z - 2, w: this.wide(c, r.name, px, 700) + px * 1.2 + 10, h: px * 1.55 + 2 }; });
+    const px = this.px = Math.max(this.small ? 8 : 11, Math.min(17, 13.5 * this.cam.z)); c.font = font(px);
+    this.boards = ROOMS.map((r) => { const { cam } = this; return { r, long: r.w * cam.z, x: (r.x - cam.x) * cam.z - 2, y: (r.y - cam.y) * cam.z - 2, w: this.wide(c, r.name, px, 700) + px * 1.2 + 10, h: px * 1.55 + 2 }; });
   }
   signs(c) {
     const px = this.px; c.font = font(px); c.textBaseline = 'middle'; c.textAlign = 'left';
@@ -261,13 +260,13 @@ export class Scene {
       const a = p.a, sel = p.id === this.sel, hover = this.hover?.type === 'agent' && this.hover.id === p.id, lie = p.pose === 'sleep', walk = p.path.length > 0;
       if (lie && !walk) { const s = this.spot(p, 18); c.fillStyle = '#e8f3ff'; for (let i = 0; i < 2; i++) { const f = (this.t * 0.35 + i * 0.5 + p.look.seed) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.9; c.font = font((6 + f * 5) * s.k); c.fillText('z', s.x + (-10 + f * 12) * s.k, s.y - f * 11 * s.k); } c.globalAlpha = 1; }
       const s = this.spot(p, lie ? 28 : a.parent ? 66 : p.pose.startsWith('sit') ? 71 : 86), r = 14 * s.k; if (s.x < -10 || s.x > this.vw + 10 || s.y < -40 || s.y > this.vh + 80) continue;
-      if (this.tall && (s.y < this.pad.t || s.y > this.vh - this.pad.b)) continue;   // behind the cards or the buttons
+      if (this.small && (s.y < this.pad.t || s.y > this.vh - this.pad.b)) continue;   // behind the cards or the buttons
       faces.push({ id: p.id, walk, x: s.x - r, y: s.y, w: 2 * r, h: (lie ? 18 : 30) * s.k });
       if (p.gone || (a.status === 'idle' && !sel && !hover)) continue;
       const name = this.cut(c, a.title, 170, 700), job = this.cut(c, a.status === 'idle' ? 'Taking a break' : a.act?.detail || 'Thinking', 186, 400), brief = this.cut(c, a.title, 96, 700); text.set(p.id, { a, name, job, brief, hot: sel || hover });
-      const b = this.boards.find(({ r: q }) => p.x >= q.x && p.x <= q.x + q.w && p.y > q.y && p.y <= q.y + H + 1); items.push({ id: p.id, home: b && { x: b.x, w: b.long, y: b.y, h: this.tall && b.high }, sx: s.x, sy: s.y, r, walk, sel, hover, wait: a.status === 'waiting', idle: a.status === 'idle', sizes: [{ w: Math.max(this.wide(c, name, 13, 700) + 20, this.wide(c, job, 13, 400)) + 16, h: 39 }, { w: this.wide(c, brief, 13, 700) + 34, h: 25 }, { w: 24, h: 22 }] });
+      const b = this.boards.find(({ r: q }) => p.x >= q.x && p.x <= q.x + q.w && p.y > q.y && p.y <= q.y + H + 1); items.push({ id: p.id, home: b && { x: b.x, w: b.long, y: b.y }, sx: s.x, sy: s.y, r, walk, sel, hover, wait: a.status === 'waiting', idle: a.status === 'idle', least: this.distant() && a.status !== 'waiting' && !sel ? DOT : FULL, sizes: [{ w: Math.max(this.wide(c, name, 13, 700) + 20, this.wide(c, job, 13, 400)) + 16, h: 39 }, { w: this.wide(c, brief, 13, 700) + 34, h: 25 }, { w: 24, h: 22 }] });
     }
-    const view = this.tall ? { x: 4, y: this.pad.t, w: this.vw - 8, h: this.vh - this.pad.t - this.pad.b } : { x: 4, y: 4, w: this.vw - 8 - this.pad.r, h: this.vh - 8 }, { labels, mem } = layout(items, { signs: this.boards, faces, blocks: this.blocks, view }, this.mem, this.t, dt); this.mem = mem;
+    const view = this.small ? { x: 4, y: this.pad.t, w: this.vw - 8, h: this.vh - this.pad.t - this.pad.b } : { x: 4, y: 4, w: this.vw - 8 - this.pad.r, h: this.vh - 8 }, { labels, mem } = layout(items, { signs: this.boards, faces, blocks: this.blocks, view }, this.mem, this.t, dt); this.mem = mem;
     const top = (l) => text.get(l.id).hot; labels.sort((a, b) => top(a) - top(b));
     for (const l of labels) {   // the pointers first, so none crosses another bubble
       const beside = l.y + l.h > l.sy + 1, right = l.x > l.sx, x = beside ? (right ? l.x : l.x + l.w) : Math.max(l.x + 11, Math.min(l.x + l.w - 11, l.sx)), y = beside ? l.y + l.h / 2 : l.y + l.h; l.ink = l.wait ? '#ffcf5c' : PROVIDERS[text.get(l.id).a.provider].ui;

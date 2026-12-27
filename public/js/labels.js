@@ -9,7 +9,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // What a place costs: least right above the head, more higher up, to the side or sticking out of the room.
 function price(it, { x, y, w, h }) {
-  const up = it.sy - TAIL - h - y, out = it.home ? Math.max(0, it.home.x - x, x + w - it.home.x - it.home.w) * 0.3 + (it.home.h ? Math.max(0, it.home.y - y, y + h - it.home.y - it.home.h) * 2.5 : 0) : 0;   // home.h is only given where the next room is right above
+  const up = it.sy - TAIL - h - y, out = it.home ? Math.max(0, it.home.x - x, x + w - it.home.x - it.home.w) * 0.3 : 0;
   return out + (up > -1 ? up * 0.8 + Math.abs(x + w / 2 - it.sx) * 0.35 : 24 + Math.abs(y - it.sy) * 0.4 + Math.max(0, x - it.sx, it.sx - x - w) * 0.35);
 }
 // Every place for a w by h bubble around a head that touches nothing `solid`.
@@ -35,7 +35,7 @@ function again(it, m, solid, view) {
   return held && x >= view.x - 0.5 && x + w <= view.x + view.w + 0.5 && y >= view.y - 0.5 && y + h <= view.y + view.h + 0.5 && !solid.some((q) => hits(b, q, GAP - 1)) ? b : null;
 }
 
-// items, most important first: { id, sx, sy: top of the head, r: half its width, sizes: [full, short, dot], home: the room it is in, sideways, wait, sel, hover, idle, walk }
+// items, most important first: { id, sx, sy: top of the head, r: half its width, sizes: [full, short, dot], home: the room it is in, sideways, wait, sel, hover, idle, walk, least: the largest size it may have }
 // world: { signs, faces: [{ id, walk, x, y, w, h }], blocks: other cards on the screen, view }
 // mem: what the last call returned as `mem`. Bubbles stay where they are around the head until something is in the way or a clearly better place lasts.
 export function layout(items, { signs, faces, blocks = [], view }, mem = new Map(), now = 0, dt = 0) {
@@ -53,7 +53,7 @@ export function layout(items, { signs, faces, blocks = [], view }, mem = new Map
       const out = new Map(), boxes = []; let retry = false;
       for (const { it } of group) {
         const own = it.walk ? faces.filter((f) => f.id === it.id) : [], must = it.wait || it.sel, taken = [...solid, ...own, ...boxes]; let mode = -1, p = null;
-        for (let k = cap.get(it.id) || FULL; k <= (it.sel ? FULL : it.wait ? SHORT : DOT) && !p; k++) { mode = k; const list = places(it, it.sizes[k], taken, view, must ? 120 : k === DOT ? 90 : 50), m = it.walk && mem.get(it.id); if (m) for (const q of list) if (Math.abs(q.x + q.w / 2 - it.sx - m.tx) < 14 && Math.abs(q.y + q.h - it.sy - m.ty) < 6) q.price -= KEEP; p = cheapest(list); }
+        for (let k = Math.max(cap.get(it.id) || FULL, it.least || FULL); k <= (it.sel ? FULL : it.wait ? SHORT : DOT) && !p; k++) { mode = k; const list = places(it, it.sizes[k], taken, view, must ? 120 : k === DOT ? 90 : 50), m = it.walk && mem.get(it.id); if (m) for (const q of list) if (Math.abs(q.x + q.w / 2 - it.sx - m.tx) < 14 && Math.abs(q.y + q.h - it.sy - m.ty) < 6) q.price -= KEEP; p = cheapest(list); }
         if (!p && must) { mode = it.sel ? FULL : SHORT; p = force(it, it.sizes[mode], [...solid.filter((b) => b.bubble), ...boxes]); }
         if (!p) {
           const area = { x: it.sx - 28, y: it.sy - 56, w: 56, h: 80 }, q = go < 40 && boxes.findLast((b) => !b.must && b.mode < DOT && hits(b, area)); if (q) { cap.set(q.id, q.mode + 1); retry = true; break; }
@@ -68,11 +68,11 @@ export function layout(items, { signs, faces, blocks = [], view }, mem = new Map
 
   // Those standing still: keep the whole arrangement while it works, so one change cannot set off a chain of others.
   const shown = all.filter((e) => !e.it.idle || e.it.sel), stay = shown.filter((e) => !e.it.walk), walk = shown.filter((e) => e.it.walk), sig = stay.map((e) => e.it.id + (e.it.wait ? '!' : '') + (e.it.sel ? '*' : '')).join(), next = new Map();
-  const key = JSON.stringify([sig, view, still.map((b) => [b.x, b.y, b.w, b.h]), stay.map(({ it }) => [it.sx, it.sy, it.sizes])]), same = mem.key === key && mem.better === undefined;   // nothing changed: no need to work it out again
+  const key = JSON.stringify([sig, view, still.map((b) => [b.x, b.y, b.w, b.h]), stay.map(({ it }) => [it.sx, it.sy, it.sizes, it.least])]), same = mem.key === key && mem.better === undefined;   // nothing changed: no need to work it out again
   let fixed = same ? new Map() : plan(stay, still), better;
   if (mem.sig === sig) {
     const old = new Map(), boxes = []; let ok = true;
-    for (const { it, m } of stay) { if (!m) { ok &&= !fixed.has(it.id); continue; } const b = again(it, m, m.rough ? signs : [...still, ...boxes], view); if (!b) { ok = false; break; } const box = { ...b, id: it.id, mode: m.mode, wait: it.wait, must: it.wait || it.sel, bubble: true }; boxes.push(box); old.set(it.id, box); }
+    for (const { it, m } of stay) { if (!m) { ok &&= !fixed.has(it.id); continue; } const b = m.mode >= (it.least || FULL) && again(it, m, m.rough ? signs : [...still, ...boxes], view); if (!b) { ok = false; break; } const box = { ...b, id: it.id, mode: m.mode, wait: it.wait, must: it.wait || it.sel, bubble: true }; boxes.push(box); old.set(it.id, box); }
     if (same) fixed = ok ? old : plan(stay, still);
     else if (ok && old.size >= fixed.size) { if (cost(stay, fixed) + KEEP < cost(stay, old)) better = mem.better ?? now; if (better === undefined || now - better < WAIT) fixed = old; else better = undefined; }
   }
@@ -93,7 +93,8 @@ export function layout(items, { signs, faces, blocks = [], view }, mem = new Map
 
 // The camera that shows the whole vault as large as possible, clear of the cards in the top left corner.
 // B: the vault's outline; the corner left of B.notch.x and above B.notch.y is only sky, so a card may sit there.
-export function frame(B, vw, vh, pad, card) {
+// whole: never scroll sideways, however small it gets.
+export function frame(B, vw, vh, pad, card, whole = false) {
   const L = pad.l, R = vw - pad.r, T = pad.t, D = vh - pad.b, right = B.x + B.w, down = B.y + B.h;
   const box = (l, t) => ({ z: Math.min(Math.max(100, R - l) / B.w, Math.max(100, D - t) / B.h), l, t }), plain = box(L, T); let pick = plain;
   if (card && card.w > 0) {
@@ -104,6 +105,6 @@ export function frame(B, vw, vh, pad, card) {
     if (pick.z < plain.z * 0.6) pick = plain;                                                                          // no room for both
     if (pick.nook) { const z = pick.z, ox = Math.max((L + R) / 2 - (B.x + B.w / 2) * z, cx - B.notch.x * z), oy = Math.max((T + D) / 2 - (B.y + B.h / 2) * z, cy - B.notch.y * z); return { z, x: -ox / z, y: -oy / z }; }
   }
-  let z = pick.z; if (z < 0.5) z = Math.min(0.62, Math.max(z, Math.max(100, D - pick.t) / B.h));
+  let z = pick.z; if (z < 0.5 && !whole) z = Math.min(0.62, Math.max(z, Math.max(100, D - pick.t) / B.h));
   return { z, x: B.x + B.w / 2 - (pick.l + R) / 2 / z, y: B.y + B.h / 2 - (pick.t + D) / 2 / z };
 }

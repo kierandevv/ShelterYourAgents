@@ -177,7 +177,7 @@ export function buildOutside(scene) {
       o.position.set(x, y, k > 2 ? -s * 0.2 : -s * 0.45); o.rotation.set(r() * 6, r() * 6, (r() - 0.5) * 0.5); o.scale.set(s, s, s); o.updateMatrix(); const st = new THREE.Matrix4().makeScale(sx, sy, 1).setPosition(x * (1 - sx), y * (1 - sy), 0).multiply(o.matrix);
       tint.set(['#8f7050', '#7d614a', '#977a57', '#786a5e', '#84634a'][Math.floor(r() * 5)]).multiplyScalar(q * (0.82 + r() * 0.3)); const n = patch(x, y); if (!patches.has(n)) patches.set(n, []); patches.get(n).push([st, tint.clone()]);
     }
-    for (const list of patches.values()) { const m = new THREE.InstancedMesh(g, rock, list.length); list.forEach(([st, c], i) => { m.setMatrixAt(i, st); m.setColorAt(i, c); }); m.computeBoundingSphere(); m.userData.patch = m.boundingSphere; scene.add(m); }
+    for (const list of patches.values()) { const m = new THREE.InstancedMesh(g, rock, list.length); list.forEach(([st, c], i) => { m.setMatrixAt(i, st); m.setColorAt(i, c); }); m.computeBoundingSphere(); scene.add(m); }
   });
 
   // ---- buried things, roots and what stands on top ----
