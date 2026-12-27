@@ -8,8 +8,9 @@ import { buildOutside, GROUND } from './outside.js';
 import { bake } from './bake.js';
 import { Crew } from './crew.js';
 import { drawDweller, badge, PROVIDERS } from './dweller.js';
+import { layout, frame, FULL, SHORT, DOT } from './labels.js';
 
-const BOUNDS = { x: -34, y: -26, w: 1198, h: 5 * PITCH + 26 }, FOV = 46, TAN = Math.tan((FOV * Math.PI) / 360);
+const BOUNDS = { x: -34, y: -26, w: 1198, h: 5 * PITCH + 26, notch: { x: 140, y: 152 } }, FOV = 46, TAN = Math.tan((FOV * Math.PI) / 360);
 const EYE = 64;                        // each room is seen from this height above its floor…
 const SLIDE = { x: 0.34, y: 0.2 };     // …and this much of the true perspective is left in, as parallax
 const CARD = { w: 116, h: 108, foot: 9 };
@@ -46,12 +47,13 @@ export class Scene {
     this.over = document.createElement('canvas'); this.over.id = 'labels'; canvas.after(this.over); this.c = this.over.getContext('2d');
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#060d22'); this.eye = new THREE.PerspectiveCamera(FOV, 1, 20, 9000);
     this.cam = { x: 0, y: 0, z: 1 }; this.fitted = true; this.sel = null; this.hover = null; this.t = 0; this.onPick = onPick; this.onHover = onHover; this.pad = { t: 64, r: 0, b: 50, l: 0 };
-    this.crew = new Crew(calm); this.people = this.crew.people; this.cards = new Map(); this.cabins = [];
+    this.crew = new Crew(calm); this.people = this.crew.people; this.cards = new Map(); this.cabins = []; this.cuts = new Map(); this.labels = [];
     this.build(); this.input(); new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
+    const top = document.getElementById('top'), seen = new ResizeObserver(() => this.corner()); if (top) for (const e of [top, ...top.children]) seen.observe(e);   // the cards along the top
     let last = performance.now();
     const loop = (now) => {
       requestAnimationFrame(loop); if (now - last < 15) return;   // 60 frames a second is plenty, even on faster screens
-      const dt = Math.min(60, (now - last) / 1000); last = now; this.t += dt; this.crew.step(dt); this.draw(); };   // large steps are fine: a hidden tab catches up at once
+      const dt = Math.min(60, (now - last) / 1000); last = now; this.t += dt; this.crew.step(dt); this.draw(dt); };   // large steps are fine: a hidden tab catches up at once
     requestAnimationFrame(loop);
   }
   sync(agents) { this.crew.sync(agents); }
@@ -93,12 +95,16 @@ export class Scene {
     this.gl.setPixelRatio(this.dpr); this.gl.setSize(this.vw, this.vh, false); this.over.width = this.vw * this.dpr; this.over.height = this.vh * this.dpr; this.eye.aspect = this.vw / this.vh; this.eye.updateProjectionMatrix();
     const small = this.vw <= 560; this.pad.t = small ? 190 : 64; this.pad.b = small ? 112 : 50; if (this.fitted) this.fit();
   }
-  fit() {
-    const p = this.pad, w = Math.max(100, this.vw - p.l - p.r), h = Math.max(100, this.vh - p.t - p.b), B = BOUNDS;
-    let z = Math.min(w / B.w, h / B.h); if (z < 0.5) z = Math.min(0.62, Math.max(z, h / B.h));   // small screens: scroll sideways instead of shrinking
-    this.cam = { z, x: B.x + B.w / 2 - (p.l + w / 2) / z, y: B.y + B.h / 2 - (p.t + h / 2) / z }; this.fitted = true;
+  fit() { this.glide = null; this.measure(); this.kept = this.blocks[0]; this.cam = this.framed(); this.fitted = true; }
+  framed() { return frame(BOUNDS, this.vw, this.vh, this.pad, this.vw > 560 && this.kept); }
+  // Where the page's own cards are now, the one in the top left corner first.
+  measure() { const b = this.cv.getBoundingClientRect(), box = (e) => { const q = e?.getBoundingClientRect(); return { x: q ? q.left - b.left : 0, y: q ? q.top - b.top : 0, w: q?.width || 0, h: q?.height || 0 }; }; this.blocks = [box(document.querySelector('#top .left')), ...[...document.querySelectorAll('#top > :not(.left)')].map(box)]; }
+  // That card comes, goes and changes height with the news. Make room when it grows, but keep the room when it shrinks, so the view rests.
+  corner() {
+    this.measure(); const n = this.blocks[0], c = this.kept; if (!this.fitted || (c && n.x + n.w <= c.x + c.w + 1 && n.y + n.h <= c.y + c.h + 1)) return;
+    this.kept = c ? { ...n, w: Math.max(n.x + n.w, c.x + c.w) - n.x, h: Math.max(n.y + n.h, c.y + c.h) - n.y } : n; const to = this.framed(); if (this.t < 1 || calm.matches) this.cam = to; else this.glide = { from: { ...this.cam }, to, t: this.t };
   }
-  zoom(k, sx = this.vw / 2, sy = this.vh / 2) { const c = this.cam, z = Math.max(0.35, Math.min(5, c.z * k)); c.x += sx / c.z - sx / z; c.y += sy / c.z - sy / z; c.z = z; this.fitted = false; this.clamp(); }
+  zoom(k, sx = this.vw / 2, sy = this.vh / 2) { const c = this.cam, z = Math.max(0.35, Math.min(5, c.z * k)); c.x += sx / c.z - sx / z; c.y += sy / c.z - sy / z; c.z = z; this.fitted = false; this.glide = null; this.clamp(); }
   clamp() { const c = this.cam, w = this.vw / c.z, h = this.vh / c.z, q = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v))); c.x = q(c.x, -420, 1550 - w); c.y = q(c.y, -330, 1010 - h); }
   focus(id) { const p = this.people.get(id); if (!p || this.fitted) return; const c = this.cam; c.x = p.x - (this.vw - this.pad.r) / 2 / c.z; c.y = p.y - this.vh / 2 / c.z; this.clamp(); }
   input() {
@@ -110,13 +116,14 @@ export class Scene {
       if (!o) { const h = this.hit(...p); if (h?.id !== this.hover?.id || h?.type !== this.hover?.type) { this.hover = h; cv.style.cursor = h ? 'pointer' : 'grab'; this.onHover?.(h); } return; }
       moved += Math.hypot(p[0] - o[0], p[1] - o[1]); ptr.set(e.pointerId, p);
       if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return; }
-      if (moved > 5) { this.cam.x -= (p[0] - o[0]) / this.cam.z; this.cam.y -= (p[1] - o[1]) / this.cam.z; this.fitted = false; this.clamp(); }
+      if (moved > 5) { this.cam.x -= (p[0] - o[0]) / this.cam.z; this.cam.y -= (p[1] - o[1]) / this.cam.z; this.fitted = false; this.glide = null; this.clamp(); }
     });
     const up = (e) => { if (ptr.delete(e.pointerId) && e.type === 'pointerup' && moved <= 5) this.onPick(this.hit(...at(e))); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { this.hover = null; });
   }
   hit(sx, sy) {
-    for (const l of this.labels || []) if (sx >= l.x && sx <= l.x + l.w && sy >= l.y && sy <= l.y + l.h) return { type: 'agent', id: l.id };
+    for (const l of this.labels) if (sx >= l.x && sx <= l.x + l.w && sy >= l.y && sy <= l.y + l.h) return { type: 'agent', id: l.id };
+    const under = this.labels.find((l) => l.also && sx >= l.also.x && sx <= l.also.x + l.also.w && sy >= l.also.y && sy <= l.also.y + l.also.h); if (under) return { type: 'agent', id: under.id };   // it opened somewhere else
     let best = null, bd = 1e9;
     for (const p of this.people.values()) { const a = this.spot(p, 0), lie = p.pose === 'sleep', dx = Math.abs(sx - a.x) / a.k, dy = (a.y - sy) / a.k; if (dx < (lie ? 34 : 17) && dy > -6 && dy < (lie ? 26 : 80) && dx + p.z * 0.1 < bd) { bd = dx + p.z * 0.1; best = p; } }
     if (best) return { type: 'agent', id: best.id };
@@ -132,7 +139,8 @@ export class Scene {
   spot(p, up) { const [a, b] = this.leanFor(p), e = this.eye.position, k = (e.z / (e.z + p.z)) * this.cam.z; return { x: this.vw / 2 + (p.x + a * p.z - e.x) * k, y: this.vh / 2 - (-p.y + up + b * p.z - e.y) * k, k }; }
 
   // ---- frame ----
-  draw() {
+  draw(dt) {
+    if (this.glide) { const { from, to, t } = this.glide, k = ramp(this.t, t, t + 0.6); this.cam = { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), z: lerp(from.z, to.z, k) }; if (k >= 1) this.glide = null; }
     const c = this.cam, e = this.eye.position, t = calm.matches ? 1 : this.t; e.set(c.x + this.vw / 2 / c.z, -(c.y + this.vh / 2 / c.z), this.vh / 2 / TAN / c.z); this.eye.updateMatrixWorld();
     this.scene.fog.near = e.z + 180; this.scene.fog.far = e.z + 1500;
     const busy = {}; let alarm = false; for (const p of this.people.values()) { if (!p.path.length && p.room) busy[p.room] = (busy[p.room] || 0) + 1; if (p.a.status === 'waiting') alarm = true; }
@@ -142,7 +150,7 @@ export class Scene {
     for (const s of this.sets) this.animate(s, t, busy[s.r.id] || 0, place);
     { const mid = SHAFT.x + SHAFT.w / 2; place(this.well.g, SHAFT.x, -H, mid, e.y); }
     this.actors(t); this.gl.render(this.scene, this.eye);
-    const o = this.c; o.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); o.clearRect(0, 0, this.vw, this.vh); this.signs(o); this.tags(o);
+    const o = this.c; o.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); o.clearRect(0, 0, this.vw, this.vh); this.plates(o); this.tags(o, dt); this.signs(o);
   }
   animate(s, t, n, place) {
     const r = s.r, on = n ? 1 : 0.5, c = this.cam; s.g.visible = r.x < c.x + this.vw / c.z && r.x + r.w > c.x && r.y < c.y + this.vh / c.z && r.y + H > c.y; if (!s.g.visible) { s.lit = on; return; } place(s.g, r.x, -r.y - H, r.x + r.w / 2, -r.y - H + EYE); s.lit += (on - s.lit) * 0.06; for (const m of s.mats) m.uniforms.uLit.value = s.lit;
@@ -185,35 +193,44 @@ export class Scene {
   }
 
   // ---- writing on top ----
+  plates(c) {   // where the room names go; the bubbles keep clear of them
+    const { cam } = this, px = this.px = Math.max(11, Math.min(17, 13.5 * cam.z)); c.font = font(px);
+    this.boards = ROOMS.map((r) => ({ r, x: (r.x - cam.x) * cam.z - 2, y: (r.y - cam.y) * cam.z - 2, w: this.wide(c, r.name, px, 700) + px * 1.2 + 10, h: px * 1.55 + 2 }));
+  }
   signs(c) {
-    const { cam } = this, px = Math.max(11, Math.min(17, 13.5 * cam.z)); c.font = font(px); c.textBaseline = 'middle'; c.textAlign = 'left'; this.boards = [];
-    for (const r of ROOMS) {
-      const x = (r.x - cam.x) * cam.z, y = (r.y - cam.y) * cam.z, w = c.measureText(r.name).width + px * 1.2, h = px * 1.55;
-      c.beginPath(); c.moveTo(x - 2, y - 2); c.lineTo(x + w + 8, y - 2); c.lineTo(x + w, y + h); c.lineTo(x - 2, y + h); c.closePath(); c.fillStyle = '#040505'; c.fill(); this.boards.push({ x, y, w: w + 8, h });
-      c.fillStyle = r.id === 'office' && this.alarm ? '#ffcf5c' : '#f1efe4'; c.fillText(r.name, x + px * 0.5, y + h / 2);
+    const px = this.px; c.font = font(px); c.textBaseline = 'middle'; c.textAlign = 'left';
+    for (const { r, x, y, w, h } of this.boards) {
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w - 8, y + h); c.lineTo(x, y + h); c.closePath(); c.fillStyle = '#040505'; c.fill();
+      c.fillStyle = r.id === 'office' && this.alarm ? '#ffcf5c' : '#f1efe4'; c.fillText(r.name, x + 2 + px * 0.5, y + 1 + h / 2);
     }
   }
-  // Name and current job above everyone who is busy; the rest only on hover.
-  tags(c) {
-    const out = []; this.labels = []; const cut = (s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 1 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
+  // Text widths are asked for again and again, so they are remembered.
+  wide(c, s, px, weight) { const k = `${weight} ${px} ${s}`; let w = this.cuts.get(k); if (w === undefined) { if (this.cuts.size > 900) this.cuts.clear(); c.font = font(px, weight); this.cuts.set(k, (w = c.measureText(s).width)); } return w; }
+  cut(c, s, max, weight) { const k = `${weight} <${max} ${s}`; let v = this.cuts.get(k); if (v === undefined) { v = s; c.font = font(13, weight); if (c.measureText(v).width > max) { while (v.length > 1 && c.measureText(v + '…').width > max) v = v.slice(0, -1); v = v.trimEnd() + '…'; } this.cuts.set(k, v); } return v; }
+  // Name and current job above everyone who is busy, shorter where it is crowded; the rest only on hover.
+  tags(c, dt) {
+    const items = [], faces = [], text = new Map(); c.textBaseline = 'middle'; c.textAlign = 'left';
     for (const p of this.people.values()) {
-      const a = p.a, hot = p.id === this.sel || (this.hover?.type === 'agent' && this.hover.id === p.id), lie = p.pose === 'sleep';
-      if (lie && !p.path.length) { const s = this.spot(p, 18); c.fillStyle = '#e8f3ff'; for (let i = 0; i < 2; i++) { const f = (this.t * 0.35 + i * 0.5 + p.look.seed) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.9; c.font = font((6 + f * 5) * s.k); c.fillText('z', s.x + (-10 + f * 12) * s.k, s.y - f * 11 * s.k); } c.globalAlpha = 1; }
-      if (p.gone || (a.status === 'idle' && !hot)) continue;
-      c.font = font(13); const name = cut(a.title, 170), nw = c.measureText(name).width; c.font = font(13, 400);
-      const job = cut(a.status === 'idle' ? 'Taking a break' : a.act?.detail || 'Thinking', 186), w = Math.max(nw + 20, c.measureText(job).width) + 16, h = 39, s = this.spot(p, lie ? 28 : a.parent ? 66 : p.pose.startsWith('sit') ? 71 : 86), sx = s.x, sy = s.y;
-      if (sx < -10 || sx > this.vw + 10 || sy < -40 || sy > this.vh + 80) continue;
-      out.push({ id: p.id, a, name, job, w, h, sx, sy, x: Math.max(4, Math.min(this.vw - w - 4 - this.pad.r, sx - w / 2)), y: sy - h - 5, hot });
+      const a = p.a, sel = p.id === this.sel, hover = this.hover?.type === 'agent' && this.hover.id === p.id, lie = p.pose === 'sleep', walk = p.path.length > 0;
+      if (lie && !walk) { const s = this.spot(p, 18); c.fillStyle = '#e8f3ff'; for (let i = 0; i < 2; i++) { const f = (this.t * 0.35 + i * 0.5 + p.look.seed) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.9; c.font = font((6 + f * 5) * s.k); c.fillText('z', s.x + (-10 + f * 12) * s.k, s.y - f * 11 * s.k); } c.globalAlpha = 1; }
+      const s = this.spot(p, lie ? 28 : a.parent ? 66 : p.pose.startsWith('sit') ? 71 : 86), r = 14 * s.k; if (s.x < -10 || s.x > this.vw + 10 || s.y < -40 || s.y > this.vh + 80) continue;
+      faces.push({ id: p.id, walk, x: s.x - r, y: s.y, w: 2 * r, h: (lie ? 18 : 30) * s.k });
+      if (p.gone || (a.status === 'idle' && !sel && !hover)) continue;
+      const name = this.cut(c, a.title, 170, 700), job = this.cut(c, a.status === 'idle' ? 'Taking a break' : a.act?.detail || 'Thinking', 186, 400), brief = this.cut(c, a.title, 96, 700); text.set(p.id, { a, name, job, brief, hot: sel || hover });
+      const b = this.boards.find(({ r: q }) => p.x >= q.x && p.x <= q.x + q.w && p.y > q.y && p.y <= q.y + H + 1); items.push({ id: p.id, home: b && { x: b.x, w: b.r.w * this.cam.z }, sx: s.x, sy: s.y, r, walk, sel, hover, wait: a.status === 'waiting', idle: a.status === 'idle', sizes: [{ w: Math.max(this.wide(c, name, 13, 700) + 20, this.wide(c, job, 13, 400)) + 16, h: 39 }, { w: this.wide(c, brief, 13, 700) + 34, h: 25 }, { w: 24, h: 22 }] });
     }
-    out.sort((a, b) => b.sy - a.sy || a.sx - b.sx);
-    for (const l of out) {   // step aside for the room's name plate, as long as the pointer still reaches
-      const b = this.boards.find((q) => l.x < q.x + q.w && l.x + l.w > q.x && l.y < q.y + q.h && l.y + l.h > q.y); if (b && b.x + b.w + 4 < l.sx - 8) l.x = b.x + b.w + 4; else if (b) l.y = Math.min(l.sy - l.h + 8, b.y + b.h + 3);
-      for (let i = 0; i < 12; i++) { const o = this.labels.find((q) => l.x < q.x + q.w + 3 && l.x + l.w + 3 > q.x && l.y < q.y + q.h + 3 && l.y + l.h + 3 > q.y); if (!o) break; l.y = o.y - l.h - 4; } this.labels.unshift(l);
+    const view = { x: 4, y: 4, w: this.vw - 8 - this.pad.r, h: this.vh - 8 }, { labels, mem } = layout(items, { signs: this.boards, faces, blocks: this.blocks, view }, this.mem, this.t, dt); this.mem = mem;
+    const top = (l) => text.get(l.id).hot; labels.sort((a, b) => top(a) - top(b));
+    for (const l of labels) {   // the pointers first, so none crosses another bubble
+      const beside = l.y + l.h > l.sy + 1, right = l.x > l.sx, x = beside ? (right ? l.x : l.x + l.w) : Math.max(l.x + 11, Math.min(l.x + l.w - 11, l.sx)), y = beside ? l.y + l.h / 2 : l.y + l.h; l.ink = l.wait ? '#ffcf5c' : PROVIDERS[text.get(l.id).a.provider].ui;
+      const r = items.find((i) => i.id === l.id).r, ex = beside ? l.sx + (right ? r : -r) : l.sx, ey = beside ? l.sy + r : l.sy, far = Math.hypot(ex - x, ey - y) > 16 ? 3 : 5;
+      c.beginPath(); if (beside) { c.moveTo(x, y - far); c.lineTo(ex, ey); c.lineTo(x, y + far); } else { c.moveTo(x - far, y - 0.6); c.lineTo(ex, ey); c.lineTo(x + far, y - 0.6); } c.closePath(); c.lineWidth = 2; c.strokeStyle = 'rgba(4,8,7,.8)'; c.stroke(); c.fillStyle = l.ink; c.fill();
     }
-    for (const l of [...this.labels].sort((a, b) => a.hot - b.hot)) {
-      const wait = l.a.status === 'waiting', ui = PROVIDERS[l.a.provider].ui; c.beginPath(); c.roundRect(l.x, l.y, l.w, l.h, 6); c.fillStyle = wait ? '#ffcf5c' : 'rgba(8,14,12,.88)'; c.fill(); c.lineWidth = l.hot ? 2.4 : 1.5; c.strokeStyle = wait ? '#1a1206' : ui; c.stroke();
-      const tx = Math.max(l.x + 10, Math.min(l.x + l.w - 10, l.sx)); c.beginPath(); c.moveTo(tx - 5, l.y + l.h - 0.6); c.lineTo(tx, l.y + l.h + 6); c.lineTo(tx + 5, l.y + l.h - 0.6); c.fillStyle = wait ? '#ffcf5c' : ui; c.fill(); badge(c, l.a.provider, l.x + 14, l.y + 13, 5.4, wait ? '#1a1206' : ui);
-      c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = font(13); c.fillStyle = wait ? '#1a1206' : '#fff'; c.fillText(l.name, l.x + 25, l.y + 13.5); c.font = font(13, 400); c.fillStyle = wait ? '#3d2b06' : '#a9f5c6'; c.fillText(l.job, l.x + 8, l.y + 28.5);
+    for (const l of labels) {
+      const { a, name, job, brief, hot } = text.get(l.id), ink = l.wait ? '#1a1206' : l.ink; c.beginPath(); c.roundRect(l.x, l.y, l.w, l.h, 6); c.fillStyle = l.wait ? '#ffcf5c' : 'rgba(8,14,12,.88)'; c.fill(); c.lineWidth = hot ? 2.4 : 1.5; c.strokeStyle = ink; c.stroke();
+      badge(c, a.provider, l.x + (l.mode === DOT ? 12 : 14), l.y + (l.mode === DOT ? 11 : l.mode === SHORT ? 12.5 : 13), 5.4, ink); if (l.mode === DOT) continue;
+      c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = font(13); c.fillStyle = l.wait ? '#1a1206' : '#fff'; c.fillText(l.mode === FULL ? name : brief, l.x + 25, l.y + (l.mode === FULL ? 13.5 : 13)); if (l.mode === FULL) { c.font = font(13, 400); c.fillStyle = l.wait ? '#3d2b06' : '#a9f5c6'; c.fillText(job, l.x + 8, l.y + 28.5); }
     }
+    this.labels = labels.reverse();   // topmost first, for the pointer
   }
 }
